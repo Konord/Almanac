@@ -95,15 +95,6 @@ export function placeTodayMeals(
   });
 }
 
-/**
- * Today's meals as routines see them: busy while eating, for the people
- * eating. Cooking doesn't make anyone busy (it often happens alongside
- * other things).
- */
-export function mealsForRoutines(meals: TodayMeal[]): { mealTimeId: string; eatStart: number; endMin: number; memberIds: string[]; title: string }[] {
-  return meals.map((m) => ({ mealTimeId: m.mealTimeId, eatStart: m.eatStart, endMin: m.endMin, memberIds: m.memberIds, title: m.name }));
-}
-
 function clock(minutes: number, date: LocalDate, household: Household): string {
   const hh = String(Math.floor(minutes / 60) % 24).padStart(2, "0");
   const mm = String(minutes % 60).padStart(2, "0");

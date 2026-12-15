@@ -3,23 +3,16 @@ import assert from "node:assert/strict";
 import { copyRoutine, dailyListState, draftProblem, joinRuns, kindFor, stepPeople, type ManagerDraft } from "./routine-manager.ts";
 
 test("kind comes from when the routine happens", () => {
-  assert.equal(kindFor({ anchor: "wake", usual_start: null }, null), "morning");
-  assert.equal(kindFor({ anchor: "bed", usual_start: null }, null), "night");
-  assert.equal(kindFor({ anchor: "clock", usual_start: "07:30" }, null), "morning");
-  assert.equal(kindFor({ anchor: "clock", usual_start: "15:00" }, null), "daily");
-  assert.equal(kindFor({ anchor: "clock", usual_start: "19:30" }, null), "night");
-  assert.equal(kindFor({ anchor: "meal", usual_start: null }, "18:00"), "daily");
+  assert.equal(kindFor({ usual_start: "07:30" }), "morning");
+  assert.equal(kindFor({ usual_start: "15:00" }), "daily");
+  assert.equal(kindFor({ usual_start: "19:30" }), "night");
 });
 
 const routine = {
   id: "new-1",
   name: "Morning",
-  anchor: "wake" as const,
-  anchor_meal_time_id: null,
-  anchor_offset: 0,
-  usual_start: null,
+  usual_start: "07:00",
   usual_minutes: 30,
-  loose: false,
   habit_since: null,
   visibility: "everyone",
   is_template: false,
@@ -36,7 +29,7 @@ const draft = (changes: Partial<ManagerDraft> = {}): ManagerDraft => ({
 test("drafts are checked before saving", () => {
   assert.equal(draftProblem(draft()), null);
   assert.match(draftProblem(draft({ routines: [{ ...routine, name: " " }] })) ?? "", /needs a name/);
-  assert.match(draftProblem(draft({ routines: [{ ...routine, anchor: "clock" }] })) ?? "", /Choose a time/);
+  assert.match(draftProblem(draft({ routines: [{ ...routine, usual_start: "" }] })) ?? "", /Choose a time/);
   assert.match(draftProblem(draft({ routines: [{ ...routine, usual_minutes: Number.NaN }] })) ?? "", /between 5 and 240/);
   assert.match(draftProblem(draft({ steps: [{ id: "x", routine_id: "new-1", text: "", icon: null, habit_since: null, member_ids: [], daily_list: false }] })) ?? "", /step is empty/);
 });
@@ -45,8 +38,6 @@ test("meal blocks are checked too", () => {
   const dinner = draft().meals[0];
   assert.match(draftProblem(draft({ meals: [{ ...dinner, name: "" }] })) ?? "", /Every meal needs a name/);
   assert.match(draftProblem(draft({ meals: [{ ...dinner, minutes: 5 }] })) ?? "", /between 10 and 240/);
-  assert.match(draftProblem(draft({ routines: [{ ...routine, anchor: "meal", anchor_meal_time_id: "gone" }] })) ?? "", /which meal/);
-  assert.equal(draftProblem(draft({ routines: [{ ...routine, anchor: "meal", anchor_meal_time_id: "dinner" }] })), null);
 });
 
 test("a step's people are only ones who still have the routine", () => {

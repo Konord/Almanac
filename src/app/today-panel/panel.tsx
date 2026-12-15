@@ -11,10 +11,10 @@ import { dailyListPart } from "@/lib/routines";
 import { dailyOrder, onDailyList, onItsList, timedToday } from "@/lib/todos";
 import { loadTodos, type Todo } from "../chores/data";
 import { loadMealBasics, loadMeals, mealIcon, mealName } from "../meals/data";
-import { cookHref, mealsForRoutines, placeTodayMeals, startCooking } from "../meals/today";
+import { cookHref, placeTodayMeals, startCooking } from "../meals/today";
 import { tickSteps, toggleStep } from "../routines/actions";
 import { loadRoutines } from "../routines/data";
-import { floatingRoutines } from "../routines/floating";
+import { routinesAt } from "../routines/timed";
 import { pickPanelTab } from "./actions";
 import { loadGroceries } from "../groceries/data";
 import { GroceryView } from "../groceries/view";
@@ -144,7 +144,6 @@ export async function TodayPanel({
     basics,
     [],
   );
-  const dayMeals = ahead ? placeTodayMeals(meals.filter((m) => m.date === listDay), basics, []) : todayMeals;
   // A day ahead: the chores the planner has on it (made into tasks only on the day).
   const planned =
     ahead && showing === "today"
@@ -157,15 +156,7 @@ export async function TodayPanel({
     showing === "today"
       ? [
           ...routineData.members.flatMap((m) =>
-            floatingRoutines(
-              routineData,
-              m.id,
-              listDay,
-              [],
-              timeZone,
-              household.settings.routineFlexMinutes,
-              mealsForRoutines(dayMeals),
-            )
+            routinesAt(routineData, m.id, listDay)
               .filter((r) => !r.progress.complete && !routineData.ended.has(`${m.id}:${r.template.id}`))
               .flatMap((r): Row[] => {
                 // Steps switched on for the list. All of them: the routine is
@@ -174,7 +165,7 @@ export async function TodayPanel({
                 const base = {
                   kind: "routine" as const,
                   colour: m.colour,
-                  time: hhmm(r.placement.startMin),
+                  time: hhmm(r.window.startMin),
                   memberId: m.id,
                   templateId: r.template.id,
                 };
@@ -267,11 +258,11 @@ export async function TodayPanel({
     showing === "routines"
       ? routineData.members
           .flatMap((m) =>
-            floatingRoutines(routineData, m.id, today, [], timeZone, household.settings.routineFlexMinutes, mealsForRoutines(todayMeals)).map((r) => ({
+            routinesAt(routineData, m.id, today).map((r) => ({
               key: `${m.id}:${r.assignment.id}`,
               member: m,
               routine: r,
-              startMin: r.placement.startMin,
+              startMin: r.window.startMin,
             })),
           )
           .sort((a, b) => a.startMin - b.startMin)

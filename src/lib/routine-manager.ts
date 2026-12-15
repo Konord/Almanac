@@ -1,4 +1,3 @@
-import type { Anchor } from "./routine-placement.ts";
 import type { RoutineKind } from "./routines.ts";
 
 /*
@@ -17,14 +16,9 @@ export function isNewId(id: string): boolean {
 export type DraftRoutine = {
   id: string;
   name: string;
-  anchor: Anchor;
-  anchor_meal_time_id: string | null;
-  /** Minutes after wake-up or the meal; for bedtime, minutes before bed that it ends. */
-  anchor_offset: number;
-  /** "07:30" for routines at a set time. */
-  usual_start: string | null;
+  /** When it starts, "07:30". Every routine has a set time (Connor, 2026-12-15). */
+  usual_start: string;
   usual_minutes: number;
-  loose: boolean;
   /** When habit tracking was switched on; null when off. */
   habit_since: string | null;
   visibility: string;
@@ -96,13 +90,9 @@ export function noPresets(): (string | null)[] {
   return [null, null, null, null, null, null, null];
 }
 
-export const ANCHORS: Anchor[] = ["wake", "bed", "meal", "clock"];
-
-/** Morning, daytime or night, worked out from when the routine happens. */
-export function kindFor(routine: Pick<DraftRoutine, "anchor" | "usual_start">, mealTime: string | null): RoutineKind {
-  if (routine.anchor === "wake") return "morning";
-  if (routine.anchor === "bed") return "night";
-  const time = routine.anchor === "meal" ? mealTime : routine.usual_start;
+/** Morning, daytime or night, worked out from when the routine starts. */
+export function kindFor(routine: Pick<DraftRoutine, "usual_start">): RoutineKind {
+  const time = routine.usual_start;
   if (!time) return "daily";
   const hour = Number(time.slice(0, 2));
   if (hour < 11) return "morning";
@@ -127,10 +117,7 @@ export function draftProblem(draft: ManagerDraft): string | null {
     const name = r.name.trim();
     if (!name) return "Every routine needs a name.";
     if (name.length > 60) return `"${name.slice(0, 20)}…" is too long a name (60 letters at most).`;
-    if (!ANCHORS.includes(r.anchor)) return `Choose when ${name} happens.`;
-    if (r.anchor === "meal" && !(r.anchor_meal_time_id && mealIds.has(r.anchor_meal_time_id))) return `Choose which meal ${name} comes after.`;
-    if (r.anchor === "clock" && !(r.usual_start && /^\d{2}:\d{2}$/.test(r.usual_start))) return `Choose a time for ${name}.`;
-    if (!(Number.isInteger(r.anchor_offset) && r.anchor_offset >= 0 && r.anchor_offset <= 240)) return `The gap for ${name} should be 0 to 240 minutes.`;
+    if (!/^\d{2}:\d{2}$/.test(r.usual_start)) return `Choose a time for ${name}.`;
     if (!(Number.isInteger(r.usual_minutes) && r.usual_minutes >= 5 && r.usual_minutes <= 240)) return `${name} should take between 5 and 240 minutes.`;
   }
   for (const s of draft.steps) {

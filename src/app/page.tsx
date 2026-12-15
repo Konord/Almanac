@@ -14,9 +14,9 @@ import type { CalendarItem } from "./calendar/types";
 import { loadSpecialDays } from "./holidays/data";
 import { loadRoutines } from "./routines/data";
 import { loadMealBasics, loadMeals } from "./meals/data";
-import { cookHref, mealsForRoutines, placeTodayMeals } from "./meals/today";
+import { cookHref, placeTodayMeals } from "./meals/today";
 import { TodayPanel } from "./today-panel/panel";
-import { floatingDay } from "./routines/floating";
+import { routinesAt } from "./routines/timed";
 import { RoutineChecklist } from "./routines/routine-checklist";
 import { QuickAddSheet, readAdding } from "./calendar/adding";
 import { EditEventSheet, readEditing } from "./calendar/edit-event";
@@ -124,34 +124,30 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   const startOf = (e: CalendarItem) => (localDateOf(new Date(e.starts_at), timeZone) < day ? 0 : minutesIntoDay(new Date(e.starts_at), timeZone));
   const endOf = (e: CalendarItem) => (localDateOf(new Date(e.ends_at), timeZone) > day ? 24 * 60 : minutesIntoDay(new Date(e.ends_at), timeZone));
 
-  // Routines float around each person's own plans and their meals, as before.
+  // Meals float around the day's plans. Routines don't: they sit at their set times.
   const memberIds = new Set(shownMembers.map((m) => m.id));
-  const forEveryone = timed.filter((e) => !isPointEvent(e) && !e.member_ids.some((id) => memberIds.has(id)));
   const placedMeals = placeTodayMeals(
     todayMeals,
     mealBasics,
     timed.filter((e) => !isPointEvent(e)).map((e) => ({ startMin: startOf(e), endMin: endOf(e), title: e.title, memberIds: e.member_ids.filter((id) => memberIds.has(id)) })),
   );
-  const dayMeals = mealsForRoutines(placedMeals);
   const routineHref = (templateId: string, memberId: string) => withHere(`routine=${templateId}&member=${memberId}`);
   const grouped = new Map<string, AgendaRoutine & { startMin: number }>();
   for (const m of shownMembers) {
-    const mine = timed.filter((e) => !isPointEvent(e) && e.member_ids.includes(m.id));
-    const { routines } = floatingDay(routineData, m.id, day, [...mine, ...forEveryone], timeZone, household.settings.routineFlexMinutes, dayMeals);
-    for (const r of routines) {
+    for (const r of routinesAt(routineData, m.id, day)) {
       if (routineData.ended.has(`${m.id}:${r.template.id}`)) continue;
       // The same routine at the same time for several people is one card.
-      const key = `${r.template.id}@${r.placement.startMin}`;
+      const key = `${r.template.id}@${r.window.startMin}`;
       const card =
         grouped.get(key) ??
         ({
           key,
           title: r.template.name,
           emoji: r.progress.next?.icon ?? r.steps[0]?.icon ?? "✨",
-          start: shortClockTime(zonedToUtc(day, hhmm(r.placement.startMin), timeZone), locale, timeZone),
-          past: isToday && r.placement.endMin <= nowMin,
+          start: shortClockTime(zonedToUtc(day, hhmm(r.window.startMin), timeZone), locale, timeZone),
+          past: isToday && r.window.endMin <= nowMin,
           people: [],
-          startMin: r.placement.startMin,
+          startMin: r.window.startMin,
         } satisfies AgendaRoutine & { startMin: number });
       card.people.push({ name: m.name, colour: m.colour, href: routineHref(r.template.id, m.id), done: r.progress.complete, count: `${r.progress.done}/${r.progress.total}` });
       grouped.set(key, card);
