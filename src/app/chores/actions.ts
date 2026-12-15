@@ -142,6 +142,35 @@ export async function addTodo(formData: FormData) {
   redirect(returnPath(formData));
 }
 
+/**
+ * The same as addTodo, but stays put: for the Daily List's add box, which
+ * keeps the cursor in the box so the next thing can be typed straight away
+ * (Connor, 2026-12-15). Returns a problem to show, or null.
+ */
+export async function addTodoInPlace(formData: FormData): Promise<string | null> {
+  const household = await requireHousehold();
+  const listId = text(formData, "listId");
+  if (!listId) return "Choose a list.";
+  let problemText: string | null = null;
+  const fail = ((message: string) => {
+    problemText = message;
+    throw new Error(message);
+  }) as Fail;
+  const chores = await isChoresList(listId);
+  let todo;
+  try {
+    todo = chores ? readChore(formData, fail) : readTodo(formData, fail);
+  } catch (e) {
+    return problemText ?? (e instanceof Error ? e.message : "That didn't save.");
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.from("task_instances").insert({ ...todo, list_id: listId, household_id: household.id });
+  if (error) return error.message;
+  refresh();
+  revalidatePath("/calendar");
+  return null;
+}
+
 export async function updateTodo(formData: FormData) {
   await requireHousehold();
   const id = text(formData, "id");

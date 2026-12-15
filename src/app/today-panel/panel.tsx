@@ -20,7 +20,8 @@ import { loadGroceries } from "../groceries/data";
 import { GroceryView } from "../groceries/view";
 import { PanelPages } from "@/components/panel-pages";
 import { boxedHref, panelBoxes } from "@/lib/panel-boxes";
-import { addTodo, markChoreDone, toggleTodo } from "../chores/actions";
+import { markChoreDone, toggleTodo } from "../chores/actions";
+import { AddRow } from "./add-row";
 import { choreSchedule } from "../chores/plan";
 import { shortClockTime } from "@/lib/time-text";
 import { HabitsBox } from "./habits-box";
@@ -520,8 +521,8 @@ export async function TodayPanel({
               </>
             )}
             {/* To-do, Chores and the other lists add right here, like the grocery list (Connor, 2026-11-16). */}
-            {showing === "bucket" && choresList ? <AddRow listId={choresList.id} returnTo={returnTo} label="Add a chore" /> : null}
-            {showing !== "bucket" && addListId ? <AddRow listId={addListId} returnTo={returnTo} label={`Add to ${box.name}`} /> : null}
+            {showing === "bucket" && choresList ? <AddRow key={choresList.id} listId={choresList.id} label="Add a chore" /> : null}
+            {showing !== "bucket" && addListId ? <AddRow key={addListId} listId={addListId} label={`Add to ${box.name}`} /> : null}
             {switcher}
           </>
         )}
@@ -648,42 +649,6 @@ function longDay(date: LocalDate, household: Household): string {
 function weekdayShort(date: LocalDate, household: Household): string {
   return new Intl.DateTimeFormat(household.settings.locale, { timeZone: household.settings.timeZone, weekday: "short" }).format(
     zonedToUtc(date, "12:00", household.settings.timeZone),
-  );
-}
-
-/**
- * The add box at the bottom of a Today panel list: a bare field and Add
- * (Connor, 2026-11-11: no placeholder words). `tucked` (the Glance panel):
- * folded away until the round + in the title row puts the cursor in it.
- */
-function AddRow({ id, listId, returnTo, dueDate, label, tucked = false }: { id?: string; listId: string; returnTo: string; dueDate?: LocalDate; label: string; tucked?: boolean }) {
-  return (
-    <form
-      action={addTodo}
-      className={`flex shrink-0 items-center gap-2 ${
-        tucked
-          ? "max-h-0 overflow-hidden focus-within:mt-2 focus-within:max-h-[calc(var(--touch-target)+1rem)] focus-within:border-t focus-within:border-frame focus-within:pt-2"
-          : "mt-2 border-t border-frame pt-2"
-      }`}
-    >
-      <input type="hidden" name="listId" value={listId} />
-      <input type="hidden" name="returnTo" value={returnTo} />
-      {dueDate ? (
-        <>
-          <input type="hidden" name="dueDate" value={dueDate} />
-          <input type="hidden" name="dateKind" value="start" />
-        </>
-      ) : null}
-      <input
-        id={id}
-        name="title"
-        required
-        maxLength={120}
-        aria-label={label}
-        className="min-h-[var(--touch-target)] min-w-0 flex-1 rounded-[var(--radius)] border-2 border-frame bg-board px-3 font-hand text-xl text-ink outline-none focus:border-accent"
-      />
-      <button className="min-h-[var(--touch-target)] shrink-0 rounded-[var(--radius)] bg-primary px-4 text-lg font-bold text-primary-ink">Add</button>
-    </form>
   );
 }
 
