@@ -195,6 +195,16 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
               tab={firstParam(params.box)}
               returnTo={panelReturn}
               day
+              // The drawer never slides out for it, but when it's out the routine that's on opens in it.
+              autoRoutine={
+                placing
+                  ? undefined
+                  : {
+                      at: Number(firstParam(params.rnow) ?? 0) || 0,
+                      page: Number(firstParam(params.rpage) ?? 0) || 0,
+                      href: (at, p) => `${panelReturn}&rnow=${at}${p ? `&rpage=${p}` : ""}`,
+                    }
+              }
               routine={
                 routineOpen ? (
                   <RoutineChecklist

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CaretLeft, CaretRight } from "@phosphor-icons/react/dist/ssr";
+import { CaretLeft, CaretRight, X } from "@phosphor-icons/react/dist/ssr";
 import { Emoji } from "@/components/ui";
 import { AppAlerts } from "@/components/app-alerts";
 import { hand, strong } from "@/lib/colours";
@@ -15,7 +15,9 @@ import { cookHref, placeTodayMeals, startCooking } from "../meals/today";
 import { tickSteps, toggleStep } from "../routines/actions";
 import { loadRoutines } from "../routines/data";
 import { everyonesRoutines } from "../routines/timed";
-import { pickPanelTab } from "./actions";
+import { leaveRoutines, pickPanelTab } from "./actions";
+import { readRoutineAway } from "./prefs";
+import { RoutineChecklist } from "../routines/routine-checklist";
 import { loadGroceries } from "../groceries/data";
 import { GroceryView } from "../groceries/view";
 import { PanelPages } from "@/components/panel-pages";
@@ -85,6 +87,7 @@ export async function TodayPanel({
   day = false,
   routine,
   date,
+  autoRoutine,
 }: {
   household: Household;
   today: LocalDate;
@@ -102,6 +105,12 @@ export async function TodayPanel({
    * day, still tickable (Connor, 2026-11-26).
    */
   date?: LocalDate;
+  /**
+   * The routine that's on now opens here by itself (Connor, 2026-12-15),
+   * on screens that allow it: which one of several (`at`), its page of
+   * steps, and this page with those picked.
+   */
+  autoRoutine?: { at: number; page: number; href: (at: number, page: number) => string };
 }) {
   const { locale, timeZone } = household.settings;
   const supabase = await createClient();
@@ -267,6 +276,51 @@ export async function TodayPanel({
       : [];
   const routineHref = (templateId: string, memberId: string) =>
     `${returnTo}${returnTo.includes("?") ? "&" : "?"}routine=${templateId}&member=${memberId}`;
+
+  // The routines on right now, unfinished: the first opens here by itself
+  // until everything's ticked or its time is over, unless someone closed it
+  // (that sticks until a later routine starts).
+  const onNow =
+    autoRoutine && !routine && !ahead
+      ? everyonesRoutines(routineData, today).filter(
+          ({ member: m, routine: r }) =>
+            r.window.startMin <= nowMinutes && nowMinutes < r.window.endMin && !r.progress.complete && !routineData.ended.has(`${m.id}:${r.template.id}`),
+        )
+      : [];
+  const latestStart = Math.max(-1, ...onNow.map((x) => x.routine.window.startMin));
+  const away = onNow.length ? await readRoutineAway() : null;
+  const closedByHand = away !== null && away.date === today && away.startMin >= latestStart;
+  let autoChecklist: ReactNode = null;
+  if (autoRoutine && onNow.length && !closedByHand) {
+    const at = Math.min(Math.max(0, autoRoutine.at), onNow.length - 1);
+    const { member: m, routine: r } = onNow[at];
+    const clock = (minutes: number) => shortClockTime(zonedToUtc(today, hhmm(Math.min(minutes, 24 * 60 - 1)), timeZone), locale, timeZone);
+    autoChecklist = (
+      <RoutineChecklist
+        data={routineData}
+        memberId={m.id}
+        templateId={r.template.id}
+        date={today}
+        today={today}
+        page={autoRoutine.page}
+        closeHref={returnTo}
+        hereHref={(p) => autoRoutine.href(at, p)}
+        paging={{ at, count: onNow.length, href: (i) => autoRoutine.href(i, 0) }}
+        note={`until ${clock(r.window.endMin)}`}
+        close={
+          <form action={leaveRoutines} className="shrink-0">
+            <input type="hidden" name="date" value={today} />
+            <input type="hidden" name="startMin" value={latestStart} />
+            <input type="hidden" name="returnTo" value={pageHref} />
+            <button aria-label={`Close the routine and show ${box.name}`} className="flex size-[var(--touch-target)] items-center justify-center rounded-full bg-rail text-ink">
+              <X size="1.25rem" weight="bold" aria-hidden />
+            </button>
+          </form>
+        }
+      />
+    );
+  }
+  const takeover = routine ?? autoChecklist;
 
   // The chore bucket: occasional and one-off chores the planner has put on the coming days.
   const choresList = lists.find((l) => l.is_chores);
@@ -459,8 +513,8 @@ export async function TodayPanel({
       <AppAlerts />
       {spotify ? <SpotifyBox meal={dinnerCard} /> : dinnerCard}
       <section className="flex min-h-0 flex-1 flex-col rounded-[var(--radius-card)] bg-board px-[1.4rem] py-5 shadow-raised">
-        {routine ? (
-          routine
+        {takeover ? (
+          takeover
         ) : (
           <>
             {showing === "today" || (list && !groceries) ? (

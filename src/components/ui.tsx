@@ -141,6 +141,29 @@ export function Segmented({ options, label }: { options: { href: string; label: 
   );
 }
 
+/**
+ * An on/off switch that is a link (the Agenda's Routines switch, Connor
+ * 2026-12-15): the word, then a sliding knob that's dark when on.
+ */
+export function SwitchLink({ href, label, on, emoji }: { href: string; label: string; on: boolean; emoji?: string }) {
+  return (
+    <Link
+      href={href}
+      role="switch"
+      aria-checked={on}
+      className={`relative flex min-h-[var(--touch-target)] shrink-0 items-center gap-3 rounded-[calc(var(--radius)+0.3rem)] py-[0.3rem] pr-[0.55rem] pl-4 text-lg whitespace-nowrap ${
+        on ? "bg-tab-on font-bold text-tab-on-ink shadow-raised" : "bg-panel font-semibold text-ink-muted"
+      }`}
+    >
+      {emoji ? <Emoji emoji={emoji} className="relative size-7" /> : null}
+      <span className="relative">{label}</span>
+      <span aria-hidden className={`relative flex h-[2.1rem] w-[3.6rem] items-center rounded-full p-[0.25rem] transition-colors ${on ? "bg-ink" : "bg-check-border"}`}>
+        <span className={`size-[1.6rem] rounded-full bg-white shadow-raised transition-transform ${on ? "translate-x-[1.5rem]" : ""}`} />
+      </span>
+    </Link>
+  );
+}
+
 /** The look of the main action (Add, Save, New list): ink black, or the holiday colour. */
 export const primaryActionClass =
   "inline-flex min-h-[var(--touch-target)] shrink-0 items-center justify-center gap-[0.6rem] rounded-[var(--radius)] bg-primary px-[1.35rem] text-lg font-bold whitespace-nowrap text-primary-ink";

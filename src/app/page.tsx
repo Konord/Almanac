@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { CaretLeft, CaretRight, Plus } from "@phosphor-icons/react/dist/ssr";
 import { FloatingNotice } from "@/components/floating-notice";
-import { AppFrame, HolidayColoursHere, IconLink, ScreenHeader, ActionLink, Segmented, firstParam, LoadingOutline } from "@/components/ui";
+import { AppFrame, HolidayColoursHere, IconLink, ScreenHeader, ActionLink, Segmented, SwitchLink, firstParam, LoadingOutline } from "@/components/ui";
 import { holidayHero } from "@/lib/holiday-theme";
 import { specialLabel } from "@/lib/holidays";
 import { RememberDisplay } from "@/components/remember-display";
@@ -17,7 +17,7 @@ import { loadRoutines } from "./routines/data";
 import { loadMealBasics, loadMeals } from "./meals/data";
 import { cookHref, placeTodayMeals } from "./meals/today";
 import { TodayPanel } from "./today-panel/panel";
-import { routineGroups } from "./routines/timed";
+import { everyonesRoutines, routineGroups } from "./routines/timed";
 import { RoutineChecklist } from "./routines/routine-checklist";
 import { QuickAddSheet, readAdding } from "./calendar/adding";
 import { EditEventSheet, readEditing } from "./calendar/edit-event";
@@ -300,7 +300,10 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
         ...timed.filter((e) => !isPointEvent(e)).map((e) => e.ends_at),
         ...timed.filter((e) => isPointEvent(e)).map((e) => new Date(new Date(e.starts_at).getTime() + 60_000).toISOString()),
         ...placedMeals.map((m) => zonedToUtc(day, hhmm(Math.min(m.eatEnd, 24 * 60 - 1)), timeZone).toISOString()),
-        ...routineCards.map((c) => zonedToUtc(day, hhmm(Math.min(c.startMin + c.minutes, 24 * 60 - 1)), timeZone).toISOString()),
+        // Routines starting and ending: the Daily List opens the one that's on, and closes it after.
+        ...everyonesRoutines(routineData, day).flatMap(({ routine: r }) =>
+          [r.window.startMin, Math.min(r.window.endMin, 24 * 60 - 1)].map((m) => zonedToUtc(day, hhmm(m), timeZone).toISOString()),
+        ),
       ].filter((iso) => new Date(iso).getTime() > now.getTime())
     : [];
 
@@ -326,13 +329,8 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
         }
         tabs={
           <div className="flex items-center gap-[0.6rem]">
-            <Segmented
-              label="Show"
-              options={[
-                { href: agendaHref(day, false), label: "Events", active: !routinesView },
-                { href: agendaHref(day, true), label: "Routines", active: routinesView },
-              ]}
-            />
+            {/* Routines on: the day's routines instead of its events (Connor, 2026-12-15: a toggle). */}
+            <SwitchLink href={agendaHref(day, !routinesView)} label="Routines" emoji="✅" on={routinesView} />
             <Segmented
               label="View"
               options={[
@@ -393,6 +391,15 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
           returnTo={here}
           date={day}
           day
+          autoRoutine={
+            isToday && !routineOpen && !pending
+              ? {
+                  at: Number(firstParam(params.rnow) ?? 0) || 0,
+                  page: Number(firstParam(params.rpage) ?? 0) || 0,
+                  href: (at, p) => withHere(`rnow=${at}${p ? `&rpage=${p}` : ""}`),
+                }
+              : undefined
+          }
           routine={
             routineOpen ? (
               <RoutineChecklist
