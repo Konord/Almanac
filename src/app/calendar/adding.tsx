@@ -156,6 +156,10 @@ export function QuickAddSheet({
         />
       </form>
       <div className="flex shrink-0 items-center gap-[0.6rem] pt-1">
+        {/* Add comes first in the page so Enter in a field presses it (the browser picks the form's first button); order-last keeps it on the right. */}
+        <Button form="add-event" className="order-last">
+          Add
+        </Button>
         {pending.templateId ? null : (
           <Button form="add-event" variant="secondary" name="saveTemplate" value="on">
             Add and save as a template
@@ -168,7 +172,6 @@ export function QuickAddSheet({
         >
           Cancel
         </Link>
-        <Button form="add-event">Add</Button>
       </div>
     </Sheet>
   );

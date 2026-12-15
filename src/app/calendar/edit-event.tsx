@@ -203,11 +203,14 @@ function EditEventPanel({
           {back}
           <Button variant="danger">{event.recurrence_rule ? "Remove every date" : "Remove"}</Button>
         </form>
+        {/* Save comes first in the page so Enter in a field saves (the browser presses the form's first button); order-last keeps it on the right. */}
+        <Button form="edit-event" className="order-last">
+          Save
+        </Button>
         <Button form="edit-event" formAction={saveEventAsTemplate} variant="secondary" className="ml-auto">
           Save as template
         </Button>
         <CloseLink href={closeHref} />
-        <Button form="edit-event">Save</Button>
       </div>
     </>
   );
