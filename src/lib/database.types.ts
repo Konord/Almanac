@@ -1435,14 +1435,14 @@ isOneToOne: false
                   ]
                 },"routine_checks": {
                   Row: {
-                    "check_date": string,"done_at": string,"household_id": string,"id": string,"member_id": string,"step_id": string
+                    "check_date": string,"done_at": string,"household_id": string,"id": string,"member_id": string | null,"step_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "check_date": string,"done_at"?: string,"household_id": string,"id"?: string,"member_id": string,"step_id": string
+                    "check_date": string,"done_at"?: string,"household_id": string,"id"?: string,"member_id": string | null,"step_id": string
                   }
                   Update: {
-                    "check_date"?: string,"done_at"?: string,"household_id"?: string,"id"?: string,"member_id"?: string,"step_id"?: string
+                    "check_date"?: string,"done_at"?: string,"household_id"?: string,"id"?: string,"member_id"?: string | null,"step_id"?: string
                   }
                   Relationships: [
                     {
@@ -1497,38 +1497,6 @@ isOneToOne: false
       referencedColumns: ["id","household_id"]
     }
                   ]
-                },"routine_step_members": {
-                  Row: {
-                    "household_id": string,"member_id": string,"step_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "household_id": string,"member_id": string,"step_id": string
-                  }
-                  Update: {
-                    "household_id"?: string,"member_id"?: string,"step_id"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "routine_step_members_household_id_fkey"
-      columns: ["household_id"]
-isOneToOne: false
-      referencedRelation: "households"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "routine_step_members_member_id_household_id_fkey"
-      columns: ["member_id","household_id"]
-isOneToOne: false
-      referencedRelation: "members"
-      referencedColumns: ["id","household_id"]
-    },{
-      foreignKeyName: "routine_step_members_step_id_household_id_fkey"
-      columns: ["step_id","household_id"]
-isOneToOne: false
-      referencedRelation: "routine_steps"
-      referencedColumns: ["id","household_id"]
-    }
-                  ]
                 },"routine_steps": {
                   Row: {
                     "created_at": string,"daily_list": boolean,"essential": boolean,"habit_since": string | null,"household_id": string,"icon": string | null,"id": string,"position": number,"target_time": string | null,"template_id": string,"text": string,"updated_at": string
@@ -1557,14 +1525,14 @@ isOneToOne: false
                   ]
                 },"routine_templates": {
                   Row: {
-                    "audience": string,"created_at": string,"habit_since": string | null,"household_id": string,"id": string,"is_template": boolean,"kind": string,"name": string,"premade": boolean,"sort_order": number,"updated_at": string,"usual_minutes": number,"usual_start": string,"visibility": string
+                    "audience": string,"created_at": string,"habit_since": string | null,"household_id": string,"id": string,"is_template": boolean,"kind": string,"name": string,"premade": boolean,"sort_order": number,"together": boolean,"updated_at": string,"usual_minutes": number,"usual_start": string,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id": string,"id"?: string,"is_template"?: boolean,"kind"?: string,"name": string,"premade"?: boolean,"sort_order"?: number,"updated_at"?: string,"usual_minutes"?: number,"usual_start"?: string | null,"visibility"?: string
+                    "audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id": string,"id"?: string,"is_template"?: boolean,"kind"?: string,"name": string,"premade"?: boolean,"sort_order"?: number,"together"?: boolean,"updated_at"?: string,"usual_minutes"?: number,"usual_start"?: string | null,"visibility"?: string
                   }
                   Update: {
-                    "audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id"?: string,"id"?: string,"is_template"?: boolean,"kind"?: string,"name"?: string,"premade"?: boolean,"sort_order"?: number,"updated_at"?: string,"usual_minutes"?: number,"usual_start"?: string | null,"visibility"?: string
+                    "audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id"?: string,"id"?: string,"is_template"?: boolean,"kind"?: string,"name"?: string,"premade"?: boolean,"sort_order"?: number,"together"?: boolean,"updated_at"?: string,"usual_minutes"?: number,"usual_start"?: string | null,"visibility"?: string
                   }
                   Relationships: [
                     {

@@ -1,7 +1,7 @@
 -- Checks for routines. Run with: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(16);
 
 insert into auth.users (id, email, aud, role) values
   ('11111111-1111-1111-1111-111111111111', 'a@test', 'authenticated', 'authenticated'),
@@ -55,10 +55,19 @@ select throws_ok(
 );
 
 select lives_ok(
-  $$ insert into public.routine_step_members (household_id, step_id, member_id)
-     select public.current_household_id(), id, current_setting('test.ava')::uuid
-     from public.routine_steps where template_id <> current_setting('test.bedtime')::uuid limit 1 $$,
-  'A step in a shared routine can be given to one person'
+  $$ insert into public.routine_checks (household_id, member_id, step_id, check_date)
+     values (public.current_household_id(), null, current_setting('test.step')::uuid, '2026-11-05') $$,
+  'A Together routine''s step can be ticked for everyone (no person)'
+);
+select throws_ok(
+  $$ insert into public.routine_checks (household_id, member_id, step_id, check_date)
+     values (public.current_household_id(), null, current_setting('test.step')::uuid, '2026-11-05') $$,
+  '23505', null, 'A shared tick happens once per step per day'
+);
+select is(
+  (select together from public.routine_templates where id = current_setting('test.bedtime')::uuid),
+  false,
+  'Routines are each-person unless made Together'
 );
 select is(
   (select daily_list from public.routine_steps where id = current_setting('test.step')::uuid),
@@ -66,8 +75,8 @@ select is(
   'Steps stay off the daily list unless switched on'
 );
 
-insert into public.routine_templates (household_id, name, anchor, is_template)
-values (public.current_household_id(), 'Kids morning template', 'wake', true);
+insert into public.routine_templates (household_id, name, kind, is_template)
+values (public.current_household_id(), 'Kids morning template', 'morning', true);
 select throws_ok(
   $$ insert into public.routine_assignments (household_id, template_id, member_id, day_type_id)
      values (public.current_household_id(), (select id from public.routine_templates where name = 'Kids morning template'),
@@ -100,9 +109,9 @@ select throws_ok(
 );
 
 select is(
-  (select count(*)::int from public.routine_step_members),
+  (select count(*)::int from public.routine_checks),
   0,
-  'B cannot see who does A''s steps'
+  'B cannot see A''s ticks'
 );
 
 select * from finish();

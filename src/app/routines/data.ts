@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { dayFor, eventDates, type Break, type DayTypeData, type EventDay, type WeekSettings } from "@/lib/day-types";
 import { requireHousehold } from "@/lib/household";
 import { expandEvents } from "@/lib/recurrence";
-import { assignmentsForDay, isRoutineKind, routineProgress, stepsForMember, type Progress, type RoutineKind } from "@/lib/routines";
+import { assignmentsForDay, isRoutineKind, routineProgress, type Progress, type RoutineKind } from "@/lib/routines";
 import { addDays, zonedToUtc, type LocalDate } from "@/lib/time";
 
 export type RoutineMember = {
@@ -28,6 +28,8 @@ export type RoutineTemplate = {
   habit_since: string | null;
   /** A starting point for new routines, never on anyone's day. */
   is_template: boolean;
+  /** One checklist for everyone on it; a tick counts for all of them. */
+  together: boolean;
 };
 export type RoutineStep = {
   id: string;
@@ -41,8 +43,6 @@ export type RoutineStep = {
   habit_since: string | null;
   /** Also shows on the daily list in the Today panel. */
   daily_list: boolean;
-  /** Who does this step. Empty: everyone who has the routine. */
-  member_ids: string[];
 };
 export type RoutineAssignment = {
   id: string;
@@ -53,14 +53,17 @@ export type RoutineAssignment = {
   active: boolean;
 };
 
+/** Who a Together routine's ticks belong to: the routine, not a person. */
+export const TOGETHER = "together";
+
 export type RoutineData = DayTypeData & {
   members: RoutineMember[];
   templates: RoutineTemplate[];
   steps: RoutineStep[];
   assignments: RoutineAssignment[];
-  /** "memberId:stepId" for each step ticked on the date. */
+  /** "memberId:stepId" for each step ticked on the date; "together:stepId" for a Together routine's ticks. */
   checked: Set<string>;
-  /** "memberId:templateId" for each routine ended early on the date. */
+  /** "memberId:templateId" for each routine ended early on the date. A Together routine ended by anyone is ended for everyone. */
   ended: Set<string>;
 };
 
@@ -75,12 +78,12 @@ export async function loadRoutines(date: LocalDate): Promise<RoutineData> {
       .order("name"),
     supabase
       .from("routine_templates")
-      .select("id, name, kind, audience, premade, visibility, usual_start, usual_minutes, habit_since, is_template")
+      .select("id, name, kind, audience, premade, visibility, usual_start, usual_minutes, habit_since, is_template, together")
       .order("sort_order")
       .order("name"),
     supabase
       .from("routine_steps")
-      .select("id, template_id, text, icon, position, target_time, essential, habit_since, daily_list, routine_step_members (member_id)")
+      .select("id, template_id, text, icon, position, target_time, essential, habit_since, daily_list")
       .order("position"),
     supabase.from("routine_assignments").select("id, template_id, member_id, day_type_id, on_date, active").order("created_at"),
     supabase.from("routine_checks").select("member_id, step_id").eq("check_date", date),
@@ -100,13 +103,10 @@ export async function loadRoutines(date: LocalDate): Promise<RoutineData> {
       ...t,
       kind: isRoutineKind(t.kind) ? t.kind : "daily",
     })),
-    steps: (steps.data ?? []).map(({ routine_step_members, ...step }) => ({
-      ...step,
-      member_ids: (routine_step_members ?? []).map((m) => m.member_id),
-    })),
+    steps: steps.data ?? [],
     assignments: assignments.data ?? [],
-    checked: new Set((checks.data ?? []).map((c) => `${c.member_id}:${c.step_id}`)),
-    ended: new Set((ends.data ?? []).map((e) => `${e.member_id}:${e.template_id}`)),
+    checked: new Set((checks.data ?? []).map((c) => `${c.member_id ?? TOGETHER}:${c.step_id}`)),
+    ended: endedSet(ends.data ?? [], templates.data ?? [], members.data ?? []),
     dayTypes: dayTypes.data ?? [],
     weekPlans: weekPlans.data ?? [],
     weekPlanDays: weekPlanDays.data ?? [],
@@ -114,6 +114,11 @@ export async function loadRoutines(date: LocalDate): Promise<RoutineData> {
     breaks,
     eventDays,
   };
+}
+
+function endedSet(ends: { member_id: string; template_id: string }[], templates: { id: string; together: boolean }[], members: { id: string }[]): Set<string> {
+  const together = new Set(templates.filter((t) => t.together).map((t) => t.id));
+  return new Set(ends.flatMap((e) => (together.has(e.template_id) ? members.map((m) => `${m.id}:${e.template_id}`) : [`${e.member_id}:${e.template_id}`])));
 }
 
 /**
@@ -209,12 +214,10 @@ export function dayRoutinesFor(data: RoutineData, memberId: string, date: LocalD
   return assignmentsForDay(data.assignments, memberId, date, dayTypeId, (id) => templateById.get(id)?.kind).flatMap((assignment) => {
     const template = templateById.get(assignment.template_id);
     if (!template) return [];
-    // A shared routine: each person only gets their own steps.
-    const all = data.steps.filter((s) => s.template_id === template.id);
-    const steps = stepsForMember(all, memberId);
-    // On the routine but with nothing of their own to do: nothing to show.
-    if (all.length > 0 && steps.length === 0) return [];
-    const done = new Set(steps.filter((s) => data.checked.has(`${memberId}:${s.id}`)).map((s) => s.id));
+    const steps = data.steps.filter((s) => s.template_id === template.id);
+    // A Together routine has one set of ticks for everyone on it.
+    const who = template.together ? TOGETHER : memberId;
+    const done = new Set(steps.filter((s) => data.checked.has(`${who}:${s.id}`)).map((s) => s.id));
     return [{ assignment, template, steps, doneIds: done, progress: routineProgress(steps, done) }];
   });
 }

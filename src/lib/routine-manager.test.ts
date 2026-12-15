@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyRoutine, dailyListState, draftProblem, joinRuns, kindFor, stepPeople, type ManagerDraft } from "./routine-manager.ts";
+import { copyRoutine, dailyListState, draftProblem, joinRuns, kindFor, type ManagerDraft } from "./routine-manager.ts";
 
 test("kind comes from when the routine happens", () => {
   assert.equal(kindFor({ usual_start: "07:30" }), "morning");
@@ -16,10 +16,11 @@ const routine = {
   habit_since: null,
   visibility: "everyone",
   is_template: false,
+  together: false,
 };
 const draft = (changes: Partial<ManagerDraft> = {}): ManagerDraft => ({
   routines: [routine],
-  steps: [{ id: "new-2", routine_id: "new-1", text: "Brush teeth", icon: null, habit_since: null, member_ids: [], daily_list: false }],
+  steps: [{ id: "new-2", routine_id: "new-1", text: "Brush teeth", icon: null, habit_since: null, daily_list: false }],
   uses: [],
   meals: [{ id: "dinner", name: "Dinner", icon: null, usual_time: "18:00", minutes: 30, presets: [null, null, "c:tacos", null, null, null, null] }],
   mealUses: [],
@@ -31,25 +32,13 @@ test("drafts are checked before saving", () => {
   assert.match(draftProblem(draft({ routines: [{ ...routine, name: " " }] })) ?? "", /needs a name/);
   assert.match(draftProblem(draft({ routines: [{ ...routine, usual_start: "" }] })) ?? "", /Choose a time/);
   assert.match(draftProblem(draft({ routines: [{ ...routine, usual_minutes: Number.NaN }] })) ?? "", /between 5 and 240/);
-  assert.match(draftProblem(draft({ steps: [{ id: "x", routine_id: "new-1", text: "", icon: null, habit_since: null, member_ids: [], daily_list: false }] })) ?? "", /step is empty/);
+  assert.match(draftProblem(draft({ steps: [{ id: "x", routine_id: "new-1", text: "", icon: null, habit_since: null, daily_list: false }] })) ?? "", /step is empty/);
 });
 
 test("meal blocks are checked too", () => {
   const dinner = draft().meals[0];
   assert.match(draftProblem(draft({ meals: [{ ...dinner, name: "" }] })) ?? "", /Every meal needs a name/);
   assert.match(draftProblem(draft({ meals: [{ ...dinner, minutes: 5 }] })) ?? "", /between 10 and 240/);
-});
-
-test("a step's people are only ones who still have the routine", () => {
-  const uses = [
-    { id: "u1", routine_id: "new-1", member_id: "ava", day_type_id: "weekday" },
-    { id: "u2", routine_id: "new-1", member_id: "mom", day_type_id: "weekday" },
-  ];
-  const step = { id: "s", routine_id: "new-1", text: "Clear the table", icon: null, habit_since: null, member_ids: ["ava", "ben"], daily_list: false };
-  assert.deepEqual(stepPeople({ uses }, step), ["ava"]);
-  assert.equal(draftProblem(draft({ uses, steps: [step] })), null);
-  // Ava and Ben both gone: nobody does it, so it must be fixed before saving.
-  assert.match(draftProblem(draft({ uses: [uses[1]], steps: [step] })) ?? "", /Nobody on Morning does "Clear the table"/);
 });
 
 test("the routine's daily list switch is all, some or none of its steps", () => {
@@ -86,12 +75,12 @@ test("neighbouring columns at the same time share one bubble", () => {
 test("templates are copies, and never on anyone's day", () => {
   let n = 0;
   const id = () => `new-c${(n += 1)}`;
-  const shared = { ...draft({ uses: [{ id: "u0", routine_id: "new-1", member_id: "ava", day_type_id: "d" }] }), steps: [{ id: "new-2", routine_id: "new-1", text: "Brush teeth", icon: null, habit_since: null, member_ids: ["ava"], daily_list: true }] };
+  const shared = { ...draft({ uses: [{ id: "u0", routine_id: "new-1", member_id: "ava", day_type_id: "d" }] }), steps: [{ id: "new-2", routine_id: "new-1", text: "Brush teeth", icon: null, habit_since: null, daily_list: true }] };
   const copy = copyRoutine(shared, "new-1", id, true);
   assert.ok(copy);
   assert.equal(copy.routine.is_template, true);
   assert.notEqual(copy.routine.id, "new-1");
-  assert.deepEqual(copy.steps.map((s) => [s.routine_id, s.text, s.member_ids.length, s.daily_list]), [[copy.routine.id, "Brush teeth", 0, true]]);
+  assert.deepEqual(copy.steps.map((s) => [s.routine_id, s.text, s.daily_list]), [[copy.routine.id, "Brush teeth", true]]);
   const withTemplate = { ...shared, routines: [...shared.routines, copy.routine], steps: [...shared.steps, ...copy.steps] };
   assert.equal(draftProblem(withTemplate), null);
   assert.match(

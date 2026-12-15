@@ -39,6 +39,7 @@ async function Manager() {
       habit_since: t.habit_since,
       visibility: t.visibility,
       is_template: t.is_template,
+      together: t.together,
     })),
     steps: data.steps.map((s) => ({
       id: s.id,
@@ -46,7 +47,6 @@ async function Manager() {
       text: s.text,
       icon: s.icon,
       habit_since: s.habit_since,
-      member_ids: s.member_ids,
       daily_list: s.daily_list,
     })),
     uses: data.assignments.flatMap((a) =>
