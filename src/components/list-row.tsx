@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition, type ReactNode } from "react";
-import { Check } from "@phosphor-icons/react";
+import { useEffect, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { ArrowsClockwise, Check, HourglassMedium, PencilSimple } from "@phosphor-icons/react";
 
 /*
  * One row of a list, the same everywhere a list is ticked off: the Daily
@@ -32,6 +32,19 @@ const HOLD_MS = 180;
 const LEAVE_MS = 300;
 const QUICK_MS = 160;
 
+/**
+ * What a swipe to the left shows on a Daily List row (Connor, 2026-12-15):
+ * icons for tomorrow (an hourglass), swap (another chore instead) and
+ * edit. Removing lives on the edit screen.
+ */
+export type SwipeAction =
+  | { kind: "later" | "swap"; label: string; run: (id: string) => Promise<string | null>; id: string }
+  | { kind: "edit"; label: string; href: string };
+
+const SWIPE_ICON = { later: HourglassMedium, swap: ArrowsClockwise, edit: PencilSimple } as const;
+/** Each icon's width when the row is swiped open (the touch target). */
+const SWIPE_BUTTON_REM = 3.75;
+
 type Tick =
   | { action: (formData: FormData) => Promise<void>; fields: [string, string][]; onTick?: never }
   | { onTick: () => void; action?: never; fields?: never };
@@ -52,6 +65,7 @@ export function ListRow({
   end,
   size = "panel",
   highlight = false,
+  swipe,
 }: {
   title: string;
   /** The writer's ink (a CSS colour, from `hand()`). */
@@ -82,6 +96,8 @@ export function ListRow({
   size?: "panel" | "page";
   /** Shown as picked (e.g. while its "what it's for" card is open). */
   highlight?: boolean;
+  /** Icons a swipe to the left shows (the Daily List). */
+  swipe?: SwipeAction[];
 }) {
   const [phase, setPhase] = useState<"open" | "ticked" | "scratching" | "leaving">("open");
   const [, startTransition] = useTransition();
@@ -135,14 +151,12 @@ export function ListRow({
     </>
   );
 
-  return (
-    <li
-      className={`scratch-row flex min-h-[var(--touch-target)] min-w-0 items-center border-b border-frame last:border-b-0 ${page ? "gap-3 py-[0.2rem]" : "gap-4"} ${
-        done ? "text-ink-muted" : ""
-      } ${phase === "scratching" || phase === "leaving" ? "is-scratching" : ""} ${phase === "leaving" ? "is-leaving" : ""} ${
-        highlight ? "rounded-xl bg-[color-mix(in_srgb,var(--color-meal)_45%,white)]" : ""
-      }`}
-    >
+  const state = `${done ? "text-ink-muted" : ""} ${phase === "scratching" || phase === "leaving" ? "is-scratching" : ""} ${phase === "leaving" ? "is-leaving" : ""} ${
+    highlight ? "rounded-xl bg-[color-mix(in_srgb,var(--color-meal)_45%,white)]" : ""
+  }`;
+  const lineUp = `flex min-h-[var(--touch-target)] min-w-0 items-center ${page ? "gap-3 py-[0.2rem]" : "gap-4"}`;
+  const content = (
+    <>
       {lead ??
         (tick ? (
           <button
@@ -175,6 +189,137 @@ export function ListRow({
       ) : null}
       {iconAt === "end" && (icon || slot) ? <span className={`flex shrink-0 items-center justify-center ${page ? "w-10" : "w-[var(--touch-target)]"}`}>{icon}</span> : null}
       {end}
+    </>
+  );
+
+  if (!swipe || swipe.length === 0)
+    return <li className={`scratch-row border-b border-frame last:border-b-0 ${lineUp} ${state}`}>{content}</li>;
+  return (
+    <SwipeRow actions={swipe} className={`scratch-row relative min-w-0 overflow-hidden border-b border-frame last:border-b-0 ${state}`} lineUp={lineUp}>
+      {content}
+    </SwipeRow>
+  );
+}
+
+/**
+ * A row that slides left under a finger (or a mouse drag) to show its
+ * icons; a tap anywhere else, or a slide back, closes it. A slide that
+ * moved the row doesn't also tick it or open it.
+ */
+function SwipeRow({ actions, className, lineUp, children }: { actions: SwipeAction[]; className: string; lineUp: string; children: ReactNode }) {
+  const width = actions.length * SWIPE_BUTTON_REM;
+  const [open, setOpen] = useState(false);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const start = useRef<{ x: number; y: number; base: number; moved: boolean } | null>(null);
+  const moved = useRef(false);
+  const row = useRef<HTMLLIElement>(null);
+  const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
+  // A tap anywhere outside closes an open row.
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!row.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+
+  const down = (e: ReactPointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    start.current = { x: e.clientX, y: e.clientY, base: open ? -width * rem() : 0, moved: false };
+    moved.current = false;
+  };
+  const move = (e: ReactPointerEvent) => {
+    const s = start.current;
+    if (!s) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (!s.moved) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) {
+        if (Math.abs(dy) > 10) start.current = null;
+        return;
+      }
+      s.moved = true;
+      moved.current = true;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    }
+    setDrag(Math.min(0, Math.max(-width * rem() * 1.15, s.base + dx)));
+  };
+  const up = () => {
+    const s = start.current;
+    start.current = null;
+    if (!s?.moved || drag === null) return;
+    setOpen(drag < (-width * rem()) / 2);
+    setDrag(null);
+  };
+
+  const offset = drag !== null ? `${drag}px` : open ? `-${width}rem` : "0px";
+  return (
+    <li ref={row} className={className}>
+      <div aria-hidden={!open} className="absolute inset-y-0 right-0 flex items-stretch" style={{ width: `${width}rem` }}>
+        {actions.map((a) => {
+          const Icon = SWIPE_ICON[a.kind];
+          const look = "flex flex-1 items-center justify-center text-ink";
+          const tone = a.kind === "later" ? "bg-[color-mix(in_srgb,var(--color-meal)_60%,white)]" : a.kind === "swap" ? "bg-rail" : "bg-panel";
+          if (a.kind === "edit")
+            return (
+              <Link key={a.kind} href={a.href} scroll={false} tabIndex={open ? 0 : -1} aria-label={a.label} title={a.label} className={`${look} ${tone}`}>
+                <Icon size="1.75rem" weight="bold" aria-hidden />
+              </Link>
+            );
+          return (
+            <button
+              key={a.kind}
+              type="button"
+              disabled={pending}
+              tabIndex={open ? 0 : -1}
+              aria-label={a.label}
+              title={a.label}
+              onClick={() => {
+                setProblem(null);
+                startTransition(async () => {
+                  const result = await a.run(a.id);
+                  if (result) setProblem(result);
+                  else setOpen(false);
+                });
+              }}
+              className={`${look} ${tone} disabled:opacity-50`}
+            >
+              <Icon size="1.75rem" weight="bold" aria-hidden />
+            </button>
+          );
+        })}
+      </div>
+      <div
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        // Sliding an open row back shut mustn't also put the Daily List away.
+        onTouchStart={(e) => {
+          if (open) e.stopPropagation();
+        }}
+        onClickCapture={(e) => {
+          // The slide was a slide, not a tap on the tick or the words.
+          if (moved.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            moved.current = false;
+          }
+        }}
+        className={`${lineUp} relative touch-pan-y bg-board select-none ${drag === null ? "transition-transform duration-200 ease-out" : ""}`}
+        style={{ transform: `translateX(${offset})` }}
+      >
+        {children}
+      </div>
+      {problem ? (
+        <p role="alert" className="px-2 pb-1 text-[1.125rem] font-bold text-danger">
+          {problem}
+        </p>
+      ) : null}
     </li>
   );
 }

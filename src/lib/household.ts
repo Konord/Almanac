@@ -31,8 +31,6 @@ export type HouseholdSettings = {
   handwriting: boolean;
   /** How long a new event lasts when only a start time is given. */
   defaultEventMinutes: number;
-  /** How far a routine may move to get around an event (unless it's loose). */
-  routineFlexMinutes: number;
   /** When the weekly review is due: a weekday (0 = Sunday) and a time. */
   weeklyReview: { weekday: number; time: string };
   /** Which boxes the Today panel flips between (see src/lib/panel-boxes.ts). Null: the usual ones. */
@@ -63,7 +61,6 @@ export const DEFAULT_SETTINGS: HouseholdSettings = {
   activeTheme: "bright",
   handwriting: true,
   defaultEventMinutes: 60,
-  routineFlexMinutes: 60,
   weeklyReview: { weekday: 6, time: "09:00" },
   panelBoxes: null,
   screenSaver: DEFAULT_SCREEN_SAVER,
@@ -95,7 +92,6 @@ export function parseSettings(raw: Json): HouseholdSettings {
     activeTheme: pick("activeTheme", (v) => typeof v === "string" && v.length > 0),
     handwriting: pick("handwriting", (v) => typeof v === "boolean"),
     defaultEventMinutes: pick("defaultEventMinutes", (v) => typeof v === "number" && Number.isInteger(v) && v >= 5 && v <= 24 * 60),
-    routineFlexMinutes: pick("routineFlexMinutes", (v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 6 * 60),
     weeklyReview: pick("weeklyReview", (v) => {
       if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
       const r = v as { weekday?: unknown; time?: unknown };

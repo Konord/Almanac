@@ -1,3 +1,4 @@
+import { strong } from "@/lib/colours";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { Chips, Field, Input, Select } from "@/components/ui";
 import { DayField, NumberStepper, TimeField } from "@/components/touch-pickers";
@@ -71,16 +72,17 @@ export function TodoFields({
         </Field>
       </>
       )}
-      <Field label="For someone">
-        <Select name="assigneeId" defaultValue={todo?.assignee_id ?? ""}>
-          <option value="">Anyone</option>
-          {members.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      {/* Tap chips, not a dropdown (Connor, 2026-12-15). */}
+      <Chips
+        name="assigneeId"
+        label="For someone"
+        className="sm:col-span-2"
+        defaultValue={todo?.assignee_id ?? ""}
+        options={[
+          { value: "", label: "Anyone" },
+          ...members.map((m) => ({ value: m.id, label: m.name, leading: <span aria-hidden className="size-4 rounded-full" style={{ background: strong(m.colour) }} /> })),
+        ]}
+      />
       {showList && lists && !chore ? (
         <Field label="List">
           <Select name="listId" defaultValue={todo?.list_id}>

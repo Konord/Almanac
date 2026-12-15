@@ -26,5 +26,5 @@ async function Forward({ searchParams }: { searchParams: PageProps<"/meals">["se
   const week = firstParam(params.week);
   if (meal && /^[0-9a-f-]{36}$/i.test(meal)) redirect(`/review?meal=${meal}`);
   if (week && isLocalDate(week)) redirect(`/review?week=${week}`);
-  redirect("/meals/menu");
+  redirect("/meals/library");
 }

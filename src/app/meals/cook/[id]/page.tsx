@@ -23,7 +23,7 @@ async function Cook({ params }: { params: PageProps<"/meals/cook/[id]">["params"
   const supabase = await createClient();
   const { data: meal, error } = await supabase
     .from("meals")
-    .select("id, recipe_id, menu_meals(name), meal_dishes(position, recipe_id, batches, recipes(id, name, icon, notes))")
+    .select("id, recipe_id, meal_dishes(position, recipe_id, batches, recipes(id, name, icon, notes))")
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -38,13 +38,12 @@ async function Cook({ params }: { params: PageProps<"/meals/cook/[id]">["params"
     rows = [{ position: 0, recipe_id: recipe.id, batches: 1, recipes: recipe }];
   }
   const details = await Promise.all(rows.map((d) => loadRecipeDetail(d.recipes!.id)));
-  const menuName = (meal.menu_meals as unknown as { name: string | null } | null)?.name;
 
   return (
     <CookingMode
       mealId={meal.id}
       backHref="/"
-      title={menuName || rows[0].recipes!.name}
+      title={rows[0].recipes!.name}
       temperatureUnit={household.settings.temperatureUnit}
       measures={household.settings.measures}
       dishes={rows.map((d, i) => ({

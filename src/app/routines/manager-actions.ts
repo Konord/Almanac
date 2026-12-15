@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireHousehold } from "@/lib/household";
-import { draftProblem, isNewId, kindFor, stepPeople, type ManagerDraft } from "@/lib/routine-manager";
+import { draftProblem, isNewId, kindFor, type ManagerDraft } from "@/lib/routine-manager";
 import { createClient } from "@/lib/supabase/server";
 import { localDateOf } from "@/lib/time";
 import { isVisibility } from "../calendar/options";
@@ -25,18 +25,17 @@ export async function saveRoutineManager(draft: ManagerDraft): Promise<SaveResul
   if (draft.routines.some((r) => !isVisibility(r.visibility))) return { ok: false, error: "Choose who can see each routine." };
 
   const supabase = await createClient();
-  const [routinesNow, stepsNow, usesNow, mealTimes, mealUsesNow, kinds, menuMeals] = await Promise.all([
+  const [routinesNow, stepsNow, usesNow, mealTimes, mealUsesNow, kinds] = await Promise.all([
     supabase.from("routine_templates").select("id, name"),
     supabase.from("routine_steps").select("id, template_id"),
     supabase.from("routine_assignments").select("id, template_id, member_id, day_type_id").not("day_type_id", "is", null),
     supabase.from("meal_times").select("id"),
     supabase.from("meal_time_uses").select("id, meal_time_id, member_id, day_type_id"),
     supabase.from("meal_categories").select("id"),
-    supabase.from("menu_meals").select("id"),
   ]);
-  for (const r of [routinesNow, stepsNow, usesNow, mealTimes, mealUsesNow, kinds, menuMeals]) if (r.error) return { ok: false, error: r.error.message };
+  for (const r of [routinesNow, stepsNow, usesNow, mealTimes, mealUsesNow, kinds]) if (r.error) return { ok: false, error: r.error.message };
 
-  // 0. Meal blocks first, so routines can come after a new one.
+  // 0. Meal blocks first.
   const keepMeals = new Set(draft.meals.filter((m) => !isNewId(m.id)).map((m) => m.id));
   const goneMeals = (mealTimes.data ?? []).filter((m) => !keepMeals.has(m.id)).map((m) => m.id);
   if (goneMeals.length > 0) {
@@ -57,7 +56,6 @@ export async function saveRoutineManager(draft: ManagerDraft): Promise<SaveResul
     }
   }
   const mealId = (id: string | null) => (id ? (realId.get(id) ?? id) : null);
-  const mealTime = (id: string | null) => draft.meals.find((m) => m.id === id)?.usual_time ?? null;
 
   // Who has which meal block on which kind of day.
   const wantedMeals = new Set(draft.mealUses.map((u) => `${mealId(u.meal_id)}|${u.member_id}|${u.day_type_id}`));
@@ -82,16 +80,14 @@ export async function saveRoutineManager(draft: ManagerDraft): Promise<SaveResul
     if (error) return { ok: false, error: error.message };
   }
 
-  // Weekday presets (Tuesday dinner is Tacos).
+  // Weekday presets (Tuesday dinner is Tacos): a tag only (Connor, 2026-12-15); the Planner opens on it.
   const kindIds = new Set((kinds.data ?? []).map((k) => k.id));
-  const menuMealIds = new Set((menuMeals.data ?? []).map((m) => m.id));
   const presets: PresetRow[] = draft.meals.flatMap((m) =>
     m.presets.flatMap((value, weekday) => {
-      if (!value) return [];
+      if (!value?.startsWith("c:")) return [];
       const id = value.slice(2);
-      const isKind = value.startsWith("c:");
-      if (isKind ? !kindIds.has(id) : !menuMealIds.has(id)) return [];
-      return [{ household_id: household.id, weekday, meal_time_id: mealId(m.id)!, category_id: isKind ? id : null, menu_meal_id: isKind ? null : id }];
+      if (!kindIds.has(id)) return [];
+      return [{ household_id: household.id, weekday, meal_time_id: mealId(m.id)!, category_id: id }];
     }),
   );
   const presetProblem = await writePresets(supabase, household.id, localDateOf(new Date(), household.settings.timeZone), presets);
@@ -107,16 +103,13 @@ export async function saveRoutineManager(draft: ManagerDraft): Promise<SaveResul
   for (const [i, r] of draft.routines.entries()) {
     const row = {
       name: r.name.trim(),
-      kind: kindFor(r, mealTime(r.anchor_meal_time_id)),
-      anchor: r.anchor,
-      anchor_meal_time_id: r.anchor === "meal" ? mealId(r.anchor_meal_time_id) : null,
-      anchor_offset: r.anchor_offset,
-      usual_start: r.anchor === "clock" ? r.usual_start : null,
+      kind: kindFor(r),
+      usual_start: r.usual_start,
       usual_minutes: r.usual_minutes,
-      loose: r.loose,
       habit_since: r.habit_since,
       visibility: r.visibility,
       is_template: r.is_template,
+      together: r.together,
       sort_order: i,
     };
     if (isNewId(r.id)) {
@@ -139,36 +132,17 @@ export async function saveRoutineManager(draft: ManagerDraft): Promise<SaveResul
     if (error) return { ok: false, error: error.message };
   }
   const position = new Map<string, number>();
-  const stepIds: string[] = [];
-  const stepMembers: { step_id: string; member_id: string; household_id: string }[] = [];
   for (const s of draft.steps) {
     const at = position.get(s.routine_id) ?? 0;
     position.set(s.routine_id, at + 1);
     const row = { text: s.text.trim(), icon: s.icon || null, habit_since: s.habit_since, daily_list: s.daily_list, position: at, target_time: null };
-    let id = s.id;
     if (isNewId(s.id)) {
-      const { data, error } = await supabase
-        .from("routine_steps")
-        .insert({ ...row, household_id: household.id, template_id: routineId(s.routine_id) })
-        .select("id")
-        .single();
+      const { error } = await supabase.from("routine_steps").insert({ ...row, household_id: household.id, template_id: routineId(s.routine_id) });
       if (error) return { ok: false, error: error.message };
-      id = data.id;
     } else {
       const { error } = await supabase.from("routine_steps").update(row).eq("id", s.id);
       if (error) return { ok: false, error: error.message };
     }
-    stepIds.push(id);
-    // Who does it (only people who still have the routine; none = everyone).
-    for (const member_id of stepPeople(draft, s)) stepMembers.push({ step_id: id, member_id, household_id: household.id });
-  }
-  if (stepIds.length > 0) {
-    const { error } = await supabase.from("routine_step_members").delete().in("step_id", stepIds);
-    if (error) return { ok: false, error: error.message };
-  }
-  if (stepMembers.length > 0) {
-    const { error } = await supabase.from("routine_step_members").insert(stepMembers);
-    if (error) return { ok: false, error: error.message };
   }
 
   // 3. Who has which routine on which kind of day.

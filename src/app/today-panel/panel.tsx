@@ -11,16 +11,17 @@ import { dailyListPart } from "@/lib/routines";
 import { dailyOrder, onDailyList, onItsList, timedToday } from "@/lib/todos";
 import { loadTodos, type Todo } from "../chores/data";
 import { loadMealBasics, loadMeals, mealIcon, mealName } from "../meals/data";
-import { cookHref, mealsForRoutines, placeTodayMeals, startCooking } from "../meals/today";
+import { cookHref, placeTodayMeals, startCooking } from "../meals/today";
 import { tickSteps, toggleStep } from "../routines/actions";
 import { loadRoutines } from "../routines/data";
-import { floatingRoutines } from "../routines/floating";
+import { everyonesRoutines } from "../routines/timed";
 import { pickPanelTab } from "./actions";
 import { loadGroceries } from "../groceries/data";
 import { GroceryView } from "../groceries/view";
 import { PanelPages } from "@/components/panel-pages";
 import { boxedHref, panelBoxes } from "@/lib/panel-boxes";
-import { addTodo, markChoreDone, toggleTodo } from "../chores/actions";
+import { markChoreDone, toggleTodo } from "../chores/actions";
+import { AddRow } from "./add-row";
 import { choreSchedule } from "../chores/plan";
 import { shortClockTime } from "@/lib/time-text";
 import { HabitsBox } from "./habits-box";
@@ -28,7 +29,8 @@ import { HealthBox } from "./health-box";
 import { SpotifyBox } from "./spotify-box";
 import { loadHealthLogs, loadTrackers } from "../habits/health-data";
 import { FitList } from "@/components/fit-list";
-import { ListRow } from "@/components/list-row";
+import { ListRow, type SwipeAction } from "@/components/list-row";
+import { putOffToTomorrow, swapChore } from "./row-actions";
 
 /**
  * The Today panel: the Glance right-hand column on the Agenda, and the
@@ -144,7 +146,6 @@ export async function TodayPanel({
     basics,
     [],
   );
-  const dayMeals = ahead ? placeTodayMeals(meals.filter((m) => m.date === listDay), basics, []) : todayMeals;
   // A day ahead: the chores the planner has on it (made into tasks only on the day).
   const planned =
     ahead && showing === "today"
@@ -156,25 +157,16 @@ export async function TodayPanel({
   const extras: Row[] =
     showing === "today"
       ? [
-          ...routineData.members.flatMap((m) =>
-            floatingRoutines(
-              routineData,
-              m.id,
-              listDay,
-              [],
-              timeZone,
-              household.settings.routineFlexMinutes,
-              mealsForRoutines(dayMeals),
-            )
-              .filter((r) => !r.progress.complete && !routineData.ended.has(`${m.id}:${r.template.id}`))
-              .flatMap((r): Row[] => {
+          ...everyonesRoutines(routineData, listDay)
+            .filter(({ member: m, routine: r }) => !r.progress.complete && !routineData.ended.has(`${m.id}:${r.template.id}`))
+            .flatMap(({ member: m, routine: r }): Row[] => {
                 // Steps switched on for the list. All of them: the routine is
                 // one row that ticks them all. Some: those steps, one row each.
                 const part = dailyListPart(r.steps, r.doneIds);
                 const base = {
                   kind: "routine" as const,
                   colour: m.colour,
-                  time: hhmm(r.placement.startMin),
+                  time: hhmm(r.window.startMin),
                   memberId: m.id,
                   templateId: r.template.id,
                 };
@@ -199,7 +191,6 @@ export async function TodayPanel({
                   count: null,
                 }));
               }),
-          ),
           ...(planned?.items ?? []).flatMap((item): Row[] => {
             if (item.kind !== "generated") return [];
             const c = planned?.chores.get(item.id);
@@ -265,15 +256,13 @@ export async function TodayPanel({
   // Today's routines, for the Routines box: tapping one opens its checklist in the panel.
   const routineRows =
     showing === "routines"
-      ? routineData.members
-          .flatMap((m) =>
-            floatingRoutines(routineData, m.id, today, [], timeZone, household.settings.routineFlexMinutes, mealsForRoutines(todayMeals)).map((r) => ({
-              key: `${m.id}:${r.assignment.id}`,
-              member: m,
-              routine: r,
-              startMin: r.placement.startMin,
-            })),
-          )
+      ? everyonesRoutines(routineData, today)
+          .map(({ member: m, routine: r }) => ({
+            key: `${m.id}:${r.assignment.id}`,
+            member: m,
+            routine: r,
+            startMin: r.window.startMin,
+          }))
           .sort((a, b) => a.startMin - b.startMin)
       : [];
   const routineHref = (templateId: string, memberId: string) =>
@@ -403,9 +392,23 @@ export async function TodayPanel({
             ["date", listDay],
             ["returnTo", returnTo],
           ];
+    // Swipe left on today's to-dos and chores: tomorrow, swap (chores) and edit (Connor, 2026-12-15).
+    const swipe: SwipeAction[] | undefined =
+      row.kind === "todo" && !ahead
+        ? [
+            { kind: "later", label: `Tomorrow: ${title}`, run: putOffToTomorrow, id: row.todo.id },
+            ...(row.todo.template_id ? [{ kind: "swap" as const, label: `Swap ${title} for another chore`, run: swapChore, id: row.todo.id }] : []),
+            ...(row.todo.template_id
+              ? [{ kind: "edit" as const, label: `Edit ${title} in Chores`, href: "/chores" }]
+              : onItsList(row.todo)
+                ? [{ kind: "edit" as const, label: `Edit ${title}`, href: `/lists?list=${row.todo.list_id}&edit=${row.todo.id}` }]
+                : []),
+          ]
+        : undefined;
     return (
       <ListRow
         key={row.key}
+        swipe={swipe}
         tick={{ action: row.kind === "todo" ? toggleTodo : row.stepIds.length === 1 ? toggleStep : tickSteps, fields }}
         title={title}
         ink={hand(colour)}
@@ -520,8 +523,8 @@ export async function TodayPanel({
               </>
             )}
             {/* To-do, Chores and the other lists add right here, like the grocery list (Connor, 2026-11-16). */}
-            {showing === "bucket" && choresList ? <AddRow listId={choresList.id} returnTo={returnTo} label="Add a chore" /> : null}
-            {showing !== "bucket" && addListId ? <AddRow listId={addListId} returnTo={returnTo} label={`Add to ${box.name}`} /> : null}
+            {showing === "bucket" && choresList ? <AddRow key={choresList.id} listId={choresList.id} label="Add a chore" /> : null}
+            {showing !== "bucket" && addListId ? <AddRow key={addListId} listId={addListId} label={`Add to ${box.name}`} /> : null}
             {switcher}
           </>
         )}
@@ -648,42 +651,6 @@ function longDay(date: LocalDate, household: Household): string {
 function weekdayShort(date: LocalDate, household: Household): string {
   return new Intl.DateTimeFormat(household.settings.locale, { timeZone: household.settings.timeZone, weekday: "short" }).format(
     zonedToUtc(date, "12:00", household.settings.timeZone),
-  );
-}
-
-/**
- * The add box at the bottom of a Today panel list: a bare field and Add
- * (Connor, 2026-11-11: no placeholder words). `tucked` (the Glance panel):
- * folded away until the round + in the title row puts the cursor in it.
- */
-function AddRow({ id, listId, returnTo, dueDate, label, tucked = false }: { id?: string; listId: string; returnTo: string; dueDate?: LocalDate; label: string; tucked?: boolean }) {
-  return (
-    <form
-      action={addTodo}
-      className={`flex shrink-0 items-center gap-2 ${
-        tucked
-          ? "max-h-0 overflow-hidden focus-within:mt-2 focus-within:max-h-[calc(var(--touch-target)+1rem)] focus-within:border-t focus-within:border-frame focus-within:pt-2"
-          : "mt-2 border-t border-frame pt-2"
-      }`}
-    >
-      <input type="hidden" name="listId" value={listId} />
-      <input type="hidden" name="returnTo" value={returnTo} />
-      {dueDate ? (
-        <>
-          <input type="hidden" name="dueDate" value={dueDate} />
-          <input type="hidden" name="dateKind" value="start" />
-        </>
-      ) : null}
-      <input
-        id={id}
-        name="title"
-        required
-        maxLength={120}
-        aria-label={label}
-        className="min-h-[var(--touch-target)] min-w-0 flex-1 rounded-[var(--radius)] border-2 border-frame bg-board px-3 font-hand text-xl text-ink outline-none focus:border-accent"
-      />
-      <button className="min-h-[var(--touch-target)] shrink-0 rounded-[var(--radius)] bg-primary px-4 text-lg font-bold text-primary-ink">Add</button>
-    </form>
   );
 }
 

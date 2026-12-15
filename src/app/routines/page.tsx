@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { AppFrame, LoadingOutline } from "@/components/ui";
 import { requireHousehold } from "@/lib/household";
-import { menuMealIcon, menuMealName } from "@/lib/menu";
 import { noPresets, type ManagerDraft } from "@/lib/routine-manager";
 import { DEFAULT_MINUTES } from "@/lib/routine-placement";
 import { localDateOf } from "@/lib/time";
@@ -28,21 +27,17 @@ async function Manager() {
   const household = await requireHousehold();
   const today = localDateOf(new Date(), household.settings.timeZone);
   const [data, basics, presets] = await Promise.all([loadRoutines(today), loadMealBasics(), loadPresets()]);
-  const dishById = new Map(basics.recipes.map((r) => [r.id, r]));
 
   const initial: ManagerDraft = {
     routines: data.templates.map((t) => ({
       id: t.id,
       name: t.name,
-      anchor: t.anchor,
-      anchor_meal_time_id: t.anchor_meal_time_id,
-      anchor_offset: t.anchor_offset,
-      usual_start: t.usual_start?.slice(0, 5) ?? (t.anchor === "clock" ? defaultStart(t.kind) : null),
+      usual_start: t.usual_start?.slice(0, 5) ?? defaultStart(t.kind),
       usual_minutes: t.usual_minutes ?? DEFAULT_MINUTES,
-      loose: t.loose,
       habit_since: t.habit_since,
       visibility: t.visibility,
       is_template: t.is_template,
+      together: t.together,
     })),
     steps: data.steps.map((s) => ({
       id: s.id,
@@ -50,7 +45,6 @@ async function Manager() {
       text: s.text,
       icon: s.icon,
       habit_since: s.habit_since,
-      member_ids: s.member_ids,
       daily_list: s.daily_list,
     })),
     uses: data.assignments.flatMap((a) =>
@@ -60,7 +54,7 @@ async function Manager() {
     meals: basics.mealTimes.map((t) => {
       const days = noPresets();
       for (const p of presets.filter((x) => x.meal_time_id === t.id)) {
-        days[p.weekday] = p.menu_meal_id ? `m:${p.menu_meal_id}` : p.category_id ? `c:${p.category_id}` : null;
+        days[p.weekday] = p.category_id ? `c:${p.category_id}` : null;
       }
       return { id: t.id, name: t.name, icon: t.icon, usual_time: t.usual_time, minutes: t.minutes, presets: days };
     }),
@@ -76,12 +70,10 @@ async function Manager() {
       dayTypes={data.dayTypes}
       mealChoices={{
         kinds: basics.categories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name, icon: c.icon })),
-        meals: basics.menuMeals.map((m) => ({ id: m.id, name: menuMealName(m, dishById), icon: menuMealIcon(m, dishById), categoryIds: m.category_ids })),
       }}
       weekStartsOn={household.settings.weekStartsOn}
       today={today}
       locale={household.settings.locale}
-      flexMinutes={household.settings.routineFlexMinutes}
     />
   );
 }

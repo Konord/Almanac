@@ -51,11 +51,9 @@ export type DraftMeal = {
   id: string;
   date: LocalDate;
   mealTimeId: string;
-  /** The kind of meal ("Tacos"). */
+  /** The tag it was planned under ("Tacos"), or Leftovers. With no dishes yet it waits on the day. */
   categoryId: string | null;
-  /** The meal on the menu it came from; null for a custom meal (or one still to pick). */
-  menuMealId: string | null;
-  /** Its dishes, each with its batches; any of them can be swapped for this day. */
+  /** Its dishes, the main first, each with its batches. */
   dishes: DraftDish[];
   /** Who it's for; empty means everyone. */
   memberIds: string[];

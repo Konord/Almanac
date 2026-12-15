@@ -34,14 +34,15 @@ export type EditableDish = {
   serves: number;
   hands_on_minutes: number | null;
   total_minutes: number | null;
-  kind_ids: string[];
-  tag_ids: string[];
-  /** Kinds of meal it goes with: offered first in their side spots. */
+  role: "main" | "side";
+  /** Its tags (Tacos, Meat & potatoes, Quick). */
   category_ids: string[];
   notes: string | null;
   source_url: string | null;
 };
 type Option = { id: string; name: string; icon: string | null };
+/** As many tags as fit beside the basics without scrolling. */
+const MAX_TAGS = 24;
 
 const startSteps = (steps: StepDraft[]): EditingStep[] => (steps.length ? steps : [{ text: "", helpers: [] }]).map((s) => ({ ...s, dismissed: [] }));
 const startIngredients = (rows: IngredientDraft[]): IngredientDraft[] => (rows.length ? rows : [BLANK_INGREDIENT]);
@@ -50,9 +51,7 @@ const stepsKey = (steps: EditingStep[]) => JSON.stringify(steps.map(({ text, hel
 
 export function DishEditor({
   dish,
-  kinds,
   tags,
-  categories,
   ingredients,
   steps,
   temperatureUnit,
@@ -63,10 +62,8 @@ export function DishEditor({
   removeTo,
 }: {
   dish: EditableDish;
-  kinds: Option[];
+  /** Every tag (Tacos, Meat & potatoes, Quick…); Leftovers isn't one. */
   tags: Option[];
-  /** Kinds of meal (Pasta, Tacos…), for "Goes with". */
-  categories: Option[];
   ingredients: IngredientDraft[];
   steps: StepDraft[];
   temperatureUnit: "celsius" | "fahrenheit";
@@ -210,28 +207,24 @@ export function DishEditor({
                       <NumberStepper name="totalMinutes" min={0} max={2880} step={5} defaultValue={dish.total_minutes ?? null} allowEmpty unit="min" onChange={() => setFormChanged(true)} aria-label="Total time" />
                     </Field>
                   </div>
+                  {/* Main or Side (Connor, 2026-12-15): the Planner shows mains first; sides go on top. */}
+                  <Chips
+                    name="role"
+                    label="It's a"
+                    defaultValue={dish.role}
+                    options={[
+                      { value: "main", label: "Main" },
+                      { value: "side", label: "Side" },
+                    ]}
+                  />
                 </div>
                 <div className="flex flex-col gap-5">
-                  <Chips
-                    name="kindIds"
-                    label="Course"
-                    multiple
-                    defaultValue={dish.kind_ids}
-                    options={kinds.slice(0, 14).map((k) => ({ value: k.id, label: k.name, leading: <Emoji emoji={k.icon} className="size-7" /> }))}
-                  />
-                  <Chips
-                    name="goesWith"
-                    label="Goes with"
-                    multiple
-                    defaultValue={dish.category_ids}
-                    options={categories.slice(0, 12).map((c) => ({ value: c.id, label: c.name, leading: <Emoji emoji={c.icon} className="size-7" /> }))}
-                  />
                   <Chips
                     name="tagIds"
                     label="Tags"
                     multiple
-                    defaultValue={dish.tag_ids}
-                    options={tags.map((t) => ({ value: t.id, label: t.name, leading: <Emoji emoji={t.icon} className="size-7" /> }))}
+                    defaultValue={dish.category_ids}
+                    options={tags.slice(0, MAX_TAGS).map((t) => ({ value: t.id, label: t.name, leading: <Emoji emoji={t.icon} className="size-7" /> }))}
                   />
                 </div>
               </div>
@@ -299,7 +292,7 @@ function RemoveDish({ id, name, returnTo }: { id: string; name: string; returnTo
       <input type="hidden" name="returnTo" value={returnTo} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="name" value={name} />
-      <span className="text-lg font-bold text-ink">Remove {name}? Meals that are only this dish go too.</span>
+      <span className="text-lg font-bold text-ink">Remove {name}?</span>
       <button type="button" onClick={() => setAsking(false)} className={`${danger} bg-panel text-ink`}>
         Keep it
       </button>

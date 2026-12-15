@@ -1,26 +1,19 @@
 import type { RoutineKind } from "./routines.ts";
 
 /*
- * Floating routines: where each person's routines sit on a day's timeline.
+ * Routines are a reminder layer on top of the day (Connor, 2026-12-15):
+ * each one happens at its set time, for as long as it takes, and that's
+ * that. It never moves around events or meals, and it never moves them.
+ * There are no anchors (after waking, before bed, after a meal) any more:
+ * "after dinner" is just a set time like 6:30.
  *
- * A routine is anchored to something: it starts after the person wakes
- * up, ends by their bedtime, follows a meal, or sits at a set time. When
- * one of the person's events is in the way, the routine moves, but only
- * so far (the household's flex, 60 minutes to start) and only away from
- * its anchor: an after-dinner routine only moves later. A bedtime routine
- * can be pushed back as late as midnight by a late event, but never into
- * the next morning. A "loose" routine can move anywhere later that day.
- * If there's no room within that, it stays put on top of the event.
- *
- * Routines that sit next to each other move together like a train, and
- * always stay in order. Nothing here changes saved data; the calendar
- * just shows where each routine fits today.
+ * placeRoutines below is what meals still use to float around events.
  */
 
 /** Minutes since midnight. */
 export type Minutes = number;
 
-/** Where a clock routine goes when nothing says otherwise. */
+/** Where a routine goes when it has no time yet. */
 export const KIND_DEFAULT_START: Record<RoutineKind, Minutes> = {
   morning: 7 * 60,
   daily: 16 * 60,
@@ -32,7 +25,7 @@ export const DEFAULT_MINUTES = 30;
 /** Nothing moves past midnight. */
 export const DAY_END: Minutes = 24 * 60;
 
-/** Routines this close together count as one train. */
+/** Things this close together count as one train. */
 export const TRAIN_GAP: Minutes = 10;
 
 export function toMinutes(time: string): Minutes {
@@ -40,66 +33,17 @@ export function toMinutes(time: string): Minutes {
   return h * 60 + m;
 }
 
-export type Anchor = "wake" | "bed" | "meal" | "clock";
-
-export type AnchoredRoutine = {
+export type TimedRoutine = {
   kind: RoutineKind;
-  anchor: Anchor;
-  anchor_meal_time_id: string | null;
-  /** Minutes after wake-up or the meal; for bedtime, minutes before bed that it ends. */
-  anchor_offset: number;
-  loose: boolean;
   usual_start: string | null;
   usual_minutes: number | null;
 };
 
-/** What a person's day looks like, for working out where anchors are. */
-export type DayAnchors = {
-  wake: Minutes;
-  bed: Minutes;
-  /** When a meal time's meal ends today, if the person eats it. */
-  mealEnd: (mealTimeId: string) => Minutes | null;
-};
-
-/** How long a routine takes: what it says, else the span of its step times, else 30 minutes. */
-export function routineMinutes(routine: Pick<AnchoredRoutine, "usual_minutes">, stepTimes: (string | null)[]): Minutes {
-  if (routine.usual_minutes) return routine.usual_minutes;
-  const times = stepTimes.filter((t): t is string => Boolean(t)).map(toMinutes);
-  // The last step's time is when it should be happening, so leave 10 minutes for it.
-  return times.length > 0 ? Math.max(15, Math.max(...times) - Math.min(...times) + 10) : DEFAULT_MINUTES;
-}
-
-/**
- * Where a routine wants to be today, how long it takes, and which ways it may move.
- */
-export function wantedSlot(
-  routine: AnchoredRoutine,
-  stepTimes: (string | null)[],
-  day: DayAnchors,
-  flex: Minutes,
-): { start: Minutes; minutes: Minutes; direction: Direction; band: Minutes } {
-  const minutes = routineMinutes(routine, stepTimes);
-  const band = routine.loose ? DAY_END : flex;
-  switch (routine.anchor) {
-    case "wake":
-      return { start: day.wake + routine.anchor_offset, minutes, direction: "later", band };
-    case "bed":
-      // Pushed back by a late event as far as midnight, never into the next morning.
-      return { start: Math.max(0, day.bed - routine.anchor_offset - minutes), minutes, direction: "later", band: DAY_END };
-    case "meal": {
-      const end = routine.anchor_meal_time_id ? day.mealEnd(routine.anchor_meal_time_id) : null;
-      if (end !== null) return { start: end + routine.anchor_offset, minutes, direction: "later", band };
-      return { start: clockStart(routine, stepTimes), minutes, direction: "later", band };
-    }
-    case "clock":
-      return { start: clockStart(routine, stepTimes), minutes, direction: "both", band };
-  }
-}
-
-function clockStart(routine: AnchoredRoutine, stepTimes: (string | null)[]): Minutes {
-  if (routine.usual_start) return toMinutes(routine.usual_start);
-  const times = stepTimes.filter((t): t is string => Boolean(t)).map(toMinutes);
-  return times.length > 0 ? Math.min(...times) : KIND_DEFAULT_START[routine.kind];
+/** When a routine happens on any day it's on: its set time, for as long as it takes (30 minutes if it doesn't say). */
+export function routineWindow(routine: TimedRoutine): { start: Minutes; minutes: Minutes } {
+  const start = routine.usual_start ? toMinutes(routine.usual_start) : KIND_DEFAULT_START[routine.kind];
+  const minutes = Math.max(5, routine.usual_minutes ?? DEFAULT_MINUTES);
+  return { start, minutes: Math.min(minutes, DAY_END - start) };
 }
 
 export type Direction = "later" | "both";
@@ -124,7 +68,7 @@ export type Placement = {
 };
 
 /**
- * Places one person's routines for a day around their busy times.
+ * Places floating things (meals) for a day around busy times.
  * Results come back in the order given. Each placed routine becomes busy
  * time for the ones after it.
  */

@@ -488,6 +488,7 @@ export function Chips({
   defaultValue,
   multiple = false,
   className = "",
+  hideLabel = false,
 }: {
   name: string;
   label: string;
@@ -495,11 +496,13 @@ export function Chips({
   defaultValue?: string | readonly string[];
   multiple?: boolean;
   className?: string;
+  /** In a tight row (the Lists add row): the label is only read out. */
+  hideLabel?: boolean;
 }) {
   const chosen = new Set(Array.isArray(defaultValue) ? defaultValue : defaultValue === undefined ? [] : [defaultValue]);
   return (
     <fieldset className={`flex min-w-0 flex-col gap-1.5 ${className}`}>
-      <legend className={`mb-[0.35rem] ${fieldLabelClass}`}>{label}</legend>
+      <legend className={hideLabel ? "sr-only" : `mb-[0.35rem] ${fieldLabelClass}`}>{label}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((o) => (
           <label

@@ -165,59 +165,31 @@ export async function markCooked(formData: FormData) {
 }
 
 // ---------------------------------------------------------------------------
-// Categories and variants
+// Dishes
 // ---------------------------------------------------------------------------
 
-/**
- * A one-dish meal on the menu for a new dish ("Beef tacos" under Tacos), so
- * it shows in the weekly review. categoryId "none" puts it under no kind.
- */
-async function makeDishMeal(householdId: string, recipeId: string, categoryId: string | null) {
-  const supabase = await createClient();
-  const { data: meal, error } = await supabase.from("menu_meals").insert({ household_id: householdId, name: null, icon: null }).select("id").single();
-  if (error) return error.message;
-  const { data: main } = await supabase.from("recipe_kinds").select("kind_id").eq("recipe_id", recipeId).limit(1).maybeSingle();
-  const spot = await supabase.from("menu_meal_spots").insert({ household_id: householdId, menu_meal_id: meal.id, position: 0, recipe_id: recipeId, kind_id: main?.kind_id ?? null, batches: 1 });
-  if (spot.error) return spot.error.message;
-  if (categoryId && categoryId !== "none") {
-    const cat = await supabase.from("menu_meal_categories").insert({ household_id: householdId, menu_meal_id: meal.id, category_id: categoryId });
-    if (cat.error) return cat.error.message;
-  }
-  return null;
+/** Main or Side from a form (anything else is a main). */
+function readRole(formData: FormData): "main" | "side" {
+  return text(formData, "role") === "side" ? "side" : "main";
 }
 
 export async function addRecipe(formData: FormData) {
   const household = await requireHousehold();
   const name = text(formData, "name");
-  const kindId = text(formData, "kindId") || null;
-  const mealUnder = text(formData, "meal") || null;
   const backup = text(formData, "backup") === "1";
+  const role = readRole(formData);
   if (!name) back(formData, "error", "A dish needs a name.");
   const supabase = await createClient();
-  let icon = readIcon(formData);
-  if (!icon && kindId) {
-    const { data: kind } = await supabase.from("dish_kinds").select("icon").eq("id", kindId).maybeSingle();
-    icon = kind?.icon ?? null;
-  }
-  if (!icon && mealUnder && mealUnder !== "none") {
-    const { data: cat } = await supabase.from("meal_categories").select("icon").eq("id", mealUnder).maybeSingle();
-    icon = cat?.icon ?? null;
-  }
   const { data, error } = await supabase
     .from("recipes")
-    .insert({ household_id: household.id, name: name.slice(0, 80), icon, is_backup: backup })
+    .insert({ household_id: household.id, name: name.slice(0, 80), icon: readIcon(formData), is_backup: backup, role })
     .select("id")
     .single();
   if (error) back(formData, "error", error.message);
-  if (kindId) await supabase.from("recipe_kinds").insert({ recipe_id: data.id, kind_id: kindId, household_id: household.id });
-  if (mealUnder && !backup) {
-    const problem = await makeDishMeal(household.id, data.id, mealUnder);
-    if (problem) back(formData, "error", problem);
-  }
   await log(household.id, "recipe_added", "recipe", data.id, { name });
   refresh();
   if (backup) redirect(`/meals/backups?edit=${data.id}`);
-  redirect(`/meals/library?${kindId ? `kind=${kindId}&` : ""}recipe=${data.id}&tab=basics`);
+  redirect(`/meals/library?show=${role}&recipe=${data.id}&tab=basics`);
 }
 
 export type DishSaveResult = { ok: true } | { ok: false; error: string };
@@ -244,9 +216,8 @@ export async function saveDish(formData: FormData): Promise<DishSaveResult> {
   const total = wholeNumber(text(formData, "totalMinutes"), 0, 2880);
   if (Number.isNaN(serves) || serves === null) return fail("Serves should be 1 to 50.");
   if (Number.isNaN(handsOn) || Number.isNaN(total)) return fail("Minutes should be whole numbers, like 25.");
-  const kindIds = formData.getAll("kindIds").map(String).filter(Boolean);
+  const role = readRole(formData);
   const tagIds = formData.getAll("tagIds").map(String).filter(Boolean);
-  const goesWith = formData.getAll("goesWith").map(String).filter(Boolean);
   // Notes
   const source = text(formData, "sourceUrl");
   if (source && !/^https?:\/\//i.test(source)) return fail("The recipe link should start with https://");
@@ -271,16 +242,17 @@ export async function saveDish(formData: FormData): Promise<DishSaveResult> {
       total_minutes: total,
       notes: text(formData, "notes").slice(0, 4000) || null,
       source_url: source || null,
+      role,
     })
     .eq("id", id);
   if (error) return fail(error.message);
-  await supabase.from("recipe_kinds").delete().eq("recipe_id", id);
-  if (kindIds.length) await supabase.from("recipe_kinds").insert(kindIds.map((kind_id) => ({ recipe_id: id, kind_id, household_id: household.id })));
-  await supabase.from("recipe_tags").delete().eq("recipe_id", id);
-  if (tagIds.length) await supabase.from("recipe_tags").insert(tagIds.map((tag_id) => ({ recipe_id: id, tag_id, household_id: household.id })));
-  // Goes with: the kinds of meal this dish is offered first in (Caesar salad with Pasta).
-  await supabase.from("recipe_categories").delete().eq("recipe_id", id);
-  if (goesWith.length) await supabase.from("recipe_categories").insert(goesWith.map((category_id) => ({ recipe_id: id, category_id, household_id: household.id })));
+  // Tags (Tacos, Meat & potatoes, Quick): what the Planner filters by.
+  const { error: tagsGone } = await supabase.from("recipe_categories").delete().eq("recipe_id", id);
+  if (tagsGone) return fail(tagsGone.message);
+  if (tagIds.length) {
+    const { error: tagError } = await supabase.from("recipe_categories").insert(tagIds.map((category_id) => ({ recipe_id: id, category_id, household_id: household.id })));
+    if (tagError) return fail(tagError.message);
+  }
 
   // Ingredients: the whole list is replaced.
   const cleanIngredients = [];
@@ -362,11 +334,6 @@ export async function removeRecipe(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("recipes").delete().eq("id", id);
   if (error) back(formData, "error", error.message);
-  // Meals on the menu that were only this dish go too.
-  const [meals, spots] = await Promise.all([supabase.from("menu_meals").select("id"), supabase.from("menu_meal_spots").select("menu_meal_id")]);
-  const used = new Set((spots.data ?? []).map((sp) => sp.menu_meal_id));
-  const empty = (meals.data ?? []).map((m) => m.id).filter((m) => !used.has(m));
-  if (empty.length) await supabase.from("menu_meals").delete().in("id", empty);
   await log(household.id, "recipe_removed", "recipe", id, { name });
   refresh();
   back(formData, "message", `Removed ${name}.`, { recipe: null, tab: null });
@@ -380,8 +347,7 @@ export async function removeRecipe(formData: FormData) {
 export async function importRecipe(formData: FormData) {
   const household = await requireHousehold();
   const mode = text(formData, "mode");
-  const kindId = text(formData, "kindId") || null;
-  const mealUnder = text(formData, "meal") || null;
+  const role = readRole(formData);
   let recipe: ImportedRecipe | null = null;
   if (mode === "type") {
     if (!text(formData, "name")) back(formData, "error", "A dish needs a name.");
@@ -406,21 +372,13 @@ export async function importRecipe(formData: FormData) {
   }
   const name = text(formData, "name") || recipe.name || "New recipe";
   const supabase = await createClient();
-  let icon: string | null = null;
-  if (mealUnder && mealUnder !== "none") {
-    const { data: cat } = await supabase.from("meal_categories").select("icon").eq("id", mealUnder).maybeSingle();
-    icon = cat?.icon ?? null;
-  }
-  if (!icon && kindId) {
-    const { data: kind } = await supabase.from("dish_kinds").select("icon").eq("id", kindId).maybeSingle();
-    icon = kind?.icon ?? null;
-  }
   const { data, error } = await supabase
     .from("recipes")
     .insert({
       household_id: household.id,
       name: name.slice(0, 80),
-      icon,
+      icon: null,
+      role,
       serves: recipe.serves && recipe.serves <= 50 ? recipe.serves : 4,
       hands_on_minutes: recipe.handsOnMinutes && recipe.handsOnMinutes <= 1440 ? recipe.handsOnMinutes : null,
       total_minutes: recipe.totalMinutes && recipe.totalMinutes <= 2880 ? recipe.totalMinutes : null,
@@ -429,8 +387,6 @@ export async function importRecipe(formData: FormData) {
     .select("id")
     .single();
   if (error) back(formData, "error", error.message);
-  if (kindId) await supabase.from("recipe_kinds").insert({ recipe_id: data.id, kind_id: kindId, household_id: household.id });
-  if (mealUnder) await makeDishMeal(household.id, data.id, mealUnder);
   const ingredients = [];
   for (const [i, ing] of recipe.ingredients.slice(0, 80).entries()) {
     ingredients.push({
@@ -450,9 +406,9 @@ export async function importRecipe(formData: FormData) {
   }
   await log(household.id, mode === "type" ? "recipe_added" : "recipe_imported", "recipe", data.id, { name, from: mode });
   refresh();
-  if (mode === "type") redirect(`/meals/library?${kindId ? `kind=${kindId}&` : ""}recipe=${data.id}&tab=basics`);
+  if (mode === "type") redirect(`/meals/library?show=${role}&recipe=${data.id}&tab=basics`);
   redirect(
-    `/meals/library?${kindId ? `kind=${kindId}&` : ""}recipe=${data.id}&tab=steps&message=${encodeURIComponent(
+    `/meals/library?show=${role}&recipe=${data.id}&tab=steps&message=${encodeURIComponent(
       `Brought in ${recipe.ingredients.length} ingredients and ${recipe.steps.length} steps. Check them, and keep the helpers you want.`,
     )}`,
   );
@@ -673,10 +629,8 @@ async function swapCore(household: Household, mealId: string, backupId: string, 
       .single();
     if (copy && people.length) await supabase.from("meal_members").insert(people.map((member_id) => ({ meal_id: copy.id, member_id, household_id: household.id })));
     if (copy) {
-      // It keeps its dishes (and the menu meal they came from).
+      // It keeps its dishes.
       const { data: dishes } = await supabase.from("meal_dishes").select("position, kind_id, recipe_id, batches, spot_position").eq("meal_id", mealId);
-      const { data: from } = await supabase.from("meals").select("menu_meal_id").eq("id", mealId).maybeSingle();
-      if (from?.menu_meal_id) await supabase.from("meals").update({ menu_meal_id: from.menu_meal_id }).eq("id", copy.id);
       if (dishes?.length) await supabase.from("meal_dishes").insert(dishes.map((d) => ({ ...d, meal_id: copy.id, household_id: household.id })));
       await syncHeadsUps(household.id, copy.id, household.settings.timeZone);
     }

@@ -3,10 +3,36 @@
 import { Pager } from "@/components/pager";
 import { useEffect, useRef, useState } from "react";
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
-import { EMOJI_GROUPS, emojiImage, emojiPage, eventEmoji, searchEmoji, suggestEmoji, type EmojiChoice } from "@/lib/emoji";
+import { EMOJI_GROUPS, emojiChoice, emojiImage, emojiPage, eventEmoji, searchEmoji, suggestEmoji, usedMost, type EmojiChoice, type EmojiUse } from "@/lib/emoji";
+import { emojiHistory } from "./emoji-actions";
 
 /** How many pictures fit on one page without scrolling (6 rows of 7). */
 const PER_PAGE = 42;
+
+/** The opening tab: two rows of suggestions for the name, then three rows of the household's most used. */
+const SUGGESTED = 14;
+const USED_MOST = 21;
+
+/** Pictures picked on this screen, newest first, so a new favourite shows up before it's even saved. */
+const RECENT_KEY = "almanac:emoji-recent";
+function readRecent(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((e): e is string => typeof e === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function rememberPick(emoji: string) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([emoji, ...readRecent()].slice(0, 40)));
+  } catch {
+    // Private browsing or full storage: Used most just won't know about this pick.
+  }
+}
+
+/** What the household has used, kept between openings so the picker shows it straight away. */
+let lastHistory: EmojiUse[] = [];
 
 /** The tabs: suggestions for the name, then each group, each shown by a picture. */
 const TABS: { label: string; emoji: string }[] = [
@@ -70,6 +96,23 @@ export function EmojiPicker({
   const [tab, setTab] = useState(0);
   const [page, setPage] = useState(0);
   const marker = useRef<HTMLInputElement>(null);
+  const [history, setHistory] = useState<EmojiUse[]>(lastHistory);
+  const [recent, setRecent] = useState<string[]>([]);
+
+  // On opening: the household's pictures, fresh from the database (the last ones show meanwhile).
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    emojiHistory()
+      .then((uses) => {
+        lastHistory = uses;
+        if (live) setHistory(uses);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [open]);
 
   // Follow the name typed in the same form, for the guess and the suggestions.
   useEffect(() => {
@@ -87,6 +130,7 @@ export function EmojiPicker({
   const pick = (emoji: string) => {
     setIcon(emoji);
     onChange?.(emoji);
+    if (emoji) rememberPick(emoji);
     setOpen(false);
     setQuery("");
     setTab(0);
@@ -105,7 +149,10 @@ export function EmojiPicker({
       <input ref={marker} type="hidden" name={fieldName || undefined} value={icon} />
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setRecent(readRecent());
+          setOpen(true);
+        }}
         aria-label={label ?? (icon ? "Change the picture" : letter ? "Pick a picture (showing the first letter for now)" : "Pick a picture (Almanac is guessing one from the name)")}
         className={`flex size-[var(--touch-target)] shrink-0 items-center justify-center self-end rounded-[var(--radius)] border-2 border-frame bg-board hover:border-ink ${className}`}
       >
@@ -179,14 +226,24 @@ export function EmojiPicker({
             ) : browsing ? (
               <Grid label={EMOJI_GROUPS[tab - 1]} choices={browsing.choices} current={icon} onPick={pick} bare={bare} />
             ) : (
-              <Grid
-                label={title.trim() ? `Suggested for "${title.trim()}"` : "Suggested"}
-                choices={suggestEmoji(title, 14)}
-                current={icon}
-                onPick={pick}
-                showWhy
-                bare={bare}
-              />
+              <div className="flex flex-col gap-3">
+                <Grid
+                  label={title.trim() ? `Suggested for "${title.trim()}"` : "Suggested"}
+                  choices={suggestEmoji(title, SUGGESTED, history)}
+                  current={icon}
+                  onPick={pick}
+                  showWhy
+                  bare={bare}
+                />
+                <Grid
+                  label="Used most"
+                  choices={usedMost(history, recent, USED_MOST).flatMap((e) => emojiChoice(e) ?? [])}
+                  current={icon}
+                  onPick={pick}
+                  bare={bare}
+                  empty="The pictures you use most will show here."
+                />
+              </div>
             )}
           </div>
 
