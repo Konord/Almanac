@@ -19,48 +19,84 @@ alter table public.recipes
 
 comment on column public.recipes.role is 'Main or Side. The Planner offers mains first; sides are added on top.';
 
--- Dishes whose courses are all something other than Main (Starch, Veggie,
--- Salad, Starter, Dessert, Bread) are sides. Dishes in Main, or with no
--- course, are mains.
-update public.recipes r set role = 'side'
-where exists (select 1 from public.recipe_kinds rk where rk.recipe_id = r.id)
-  and not exists (
-    select 1 from public.recipe_kinds rk join public.dish_kinds k on k.id = rk.kind_id
-    where rk.recipe_id = r.id and lower(trim(k.name)) = 'main'
-  );
+-- The rest of steps 1 and 2 runs per household, here for every household
+-- and again for each new one (its starter dishes, courses, tags and meals
+-- are still made the old way by earlier triggers, then put right here).
+create function public.dishes_only_for(target_household uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  -- Dishes whose courses are all something other than Main (Starch, Veggie,
+  -- Salad, Starter, Dessert, Bread) are sides. Dishes in Main, or with no
+  -- course, are mains.
+  update public.recipes r set role = 'side'
+  where r.household_id = target_household
+    and exists (select 1 from public.recipe_kinds rk where rk.recipe_id = r.id)
+    and not exists (
+      select 1 from public.recipe_kinds rk join public.dish_kinds k on k.id = rk.kind_id
+      where rk.recipe_id = r.id and lower(trim(k.name)) = 'main'
+    );
 
--- 2. One list of tags ----------------------------------------------------
+  -- 2. One list of tags. Each old dish tag becomes a tag, unless one with
+  -- that name is there already...
+  insert into public.meal_categories (household_id, name, icon, premade, sort_order)
+  select t.household_id, t.name, t.icon, false, 50 + t.sort_order
+  from public.meal_tags t
+  where t.household_id = target_household
+    and not exists (
+      select 1 from public.meal_categories c
+      where c.household_id = t.household_id and lower(trim(c.name)) = lower(trim(t.name))
+    );
 
--- Each old dish tag becomes a tag, unless one with that name is there already.
-insert into public.meal_categories (household_id, name, icon, premade, sort_order)
-select t.household_id, t.name, t.icon, false, 50 + t.sort_order
-from public.meal_tags t
-where not exists (
-  select 1 from public.meal_categories c
-  where c.household_id = t.household_id and lower(trim(c.name)) = lower(trim(t.name))
-);
+  -- ...and the dishes that had it keep it.
+  insert into public.recipe_categories (recipe_id, category_id, household_id)
+  select rt.recipe_id, c.id, rt.household_id
+  from public.recipe_tags rt
+  join public.meal_tags t on t.id = rt.tag_id
+  join public.meal_categories c on c.household_id = t.household_id and lower(trim(c.name)) = lower(trim(t.name)) and not c.is_leftovers
+  where rt.household_id = target_household
+  on conflict do nothing;
 
--- And the dishes that had it keep it.
-insert into public.recipe_categories (recipe_id, category_id, household_id)
-select rt.recipe_id, c.id, rt.household_id
-from public.recipe_tags rt
-join public.meal_tags t on t.id = rt.tag_id
-join public.meal_categories c on c.household_id = t.household_id and lower(trim(c.name)) = lower(trim(t.name)) and not c.is_leftovers
-on conflict do nothing;
+  -- A saved meal's tags go onto its first set dish, so Pork chops still
+  -- shows under Meat & veggies.
+  insert into public.recipe_categories (recipe_id, category_id, household_id)
+  select first_dish.recipe_id, l.category_id, l.household_id
+  from public.menu_meal_categories l
+  join public.meal_categories c on c.id = l.category_id and not c.is_leftovers
+  join lateral (
+    select s.recipe_id from public.menu_meal_spots s
+    where s.menu_meal_id = l.menu_meal_id and s.recipe_id is not null
+    order by s.position
+    limit 1
+  ) first_dish on true
+  where l.household_id = target_household
+  on conflict do nothing;
+$$;
 
--- A saved meal's tags go onto its first set dish, so Pork chops still
--- shows under Meat & potatoes.
-insert into public.recipe_categories (recipe_id, category_id, household_id)
-select first_dish.recipe_id, l.category_id, l.household_id
-from public.menu_meal_categories l
-join public.meal_categories c on c.id = l.category_id and not c.is_leftovers
-join lateral (
-  select s.recipe_id from public.menu_meal_spots s
-  where s.menu_meal_id = l.menu_meal_id and s.recipe_id is not null
-  order by s.position
-  limit 1
-) first_dish on true
-on conflict do nothing;
+revoke execute on function public.dishes_only_for(uuid) from public, anon, authenticated;
+
+select public.dishes_only_for(id) from public.households;
+
+-- New households: after every starter trigger (they run in name order).
+create function public.households_zz_dishes_only()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.dishes_only_for(new.id);
+  return new;
+end;
+$$;
+
+revoke execute on function public.households_zz_dishes_only() from public, anon, authenticated;
+
+create trigger households_zz_dishes_only
+after insert on public.households
+for each row execute function public.households_zz_dishes_only();
 
 -- 3. Usual days are tags only --------------------------------------------
 
