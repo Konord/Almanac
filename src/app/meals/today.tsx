@@ -35,7 +35,6 @@ export type TodayMeal = {
   eatEnd: number;
   cooked: boolean;
   canCook: boolean;
-  backup: boolean;
   movedFor: string | null;
   /** Moved on the calendar for this day only. */
   moved: boolean;
@@ -87,7 +86,6 @@ export function placeTodayMeals(
       eatEnd: placed.endMin,
       cooked: m.status === "cooked",
       canCook: Boolean(m.recipe_id) || m.dishes.some((d) => d.recipe_id),
-      backup: recipe?.is_backup ?? false,
       movedFor: placed.movedFor,
       moved: m.eat_at !== null,
       blank: categories.get(m.category_id ?? "")?.is_leftovers ?? false,
@@ -163,7 +161,7 @@ export function MealBlock({
 
 /** The cook's "Start dinner" for a meal still to cook today: when and what. Null when there's nothing to start. */
 export function startCooking(meal: TodayMeal): { minute: number; title: string; href: string } | null {
-  if (!meal.cookId || meal.cooked || meal.backup || meal.blank || !meal.canCook) return null;
+  if (!meal.cookId || meal.cooked || meal.blank || !meal.canCook) return null;
   return {
     minute: Math.max(0, meal.eatStart - meal.cookMinutes),
     title: `Start ${meal.mealTimeName.toLowerCase()}: ${meal.name}`,

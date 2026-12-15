@@ -2,9 +2,8 @@ import { Pager as PageArrows } from "@/components/pager";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { X } from "@phosphor-icons/react/dist/ssr";
-import { Notice, ScreenHeader, Segmented } from "@/components/ui";
+import { Notice, ScreenHeader } from "@/components/ui";
 import { BATCHES } from "@/lib/meals";
-import { MENU_TABS, type MealsTab } from "./menu-tabs";
 
 /*
  * Pieces shared by the Meals screens: the header with the Meals tabs, the
@@ -12,20 +11,17 @@ import { MENU_TABS, type MealsTab } from "./menu-tabs";
  * and page arrows for long lists.
  */
 
-export type { MealsTab } from "./menu-tabs";
-
 /**
- * The Meals header: the big printed "Meals" with the tab's name on its
- * baseline, Menu | Dishes | Backups in the tab slot, no weather, and the
- * page's Add/Save at the far right (`children`).
+ * The Meals header: the big printed "Meals" with "Dishes" on its
+ * baseline, no tabs (dishes are the only thing kept here: Connor,
+ * 2026-12-15, backup meals went too), no weather, and the page's Add/Save
+ * at the far right (`children`).
  */
 export function MealsHeader({
-  tab,
   children,
   error,
   message,
 }: {
-  tab: MealsTab;
   children?: ReactNode;
   error?: string | null;
   message?: string | null;
@@ -34,8 +30,7 @@ export function MealsHeader({
     <>
       <ScreenHeader
         title="Meals"
-        sub={MENU_TABS.find((t) => t.tab === tab)?.sub}
-        tabs={<Segmented label="Meals" options={MENU_TABS.map((t) => ({ href: t.href, label: t.label, active: t.tab === tab }))} />}
+        sub="Dishes"
         action={children}
       />
       {error ? <Notice tone="error">{error}</Notice> : message ? <Notice tone="success">{message}</Notice> : null}

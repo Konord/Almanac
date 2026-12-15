@@ -71,7 +71,7 @@ async function weekPlan(household: Household, week: LocalDate, draft?: ReviewDra
   const recipeIds = [...new Set(dishes.map((d) => d.recipeId))];
   if (recipeIds.length === 0) return { planned: [] as PlannedDish[], ingredients: [], done };
   const [recipes, ingredients] = await Promise.all([
-    supabase.from("recipes").select("id, name, is_backup").in("id", recipeIds),
+    supabase.from("recipes").select("id, name").in("id", recipeIds),
     supabase.from("recipe_ingredients").select("recipe_id, item_id, amount, unit").in("recipe_id", recipeIds).order("position"),
   ]);
   for (const r of [recipes, ingredients]) if (r.error) throw r.error;
@@ -81,8 +81,7 @@ async function weekPlan(household: Household, week: LocalDate, draft?: ReviewDra
     .toSorted((a, b) => a.date.localeCompare(b.date))
     .flatMap((d) => {
       const r = recipe.get(d.recipeId);
-      // Backup meals come from what's on hand, not the shop.
-      return r ? [{ recipeId: d.recipeId, name: r.name, batches: d.batches, day: day(d.date), isBackup: r.is_backup }] : [];
+      return r ? [{ recipeId: d.recipeId, name: r.name, batches: d.batches, day: day(d.date) }] : [];
     });
   return {
     planned,

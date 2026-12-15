@@ -378,7 +378,7 @@ async function seed() {
     return items.get(key);
   }
 
-  // --- Dishes, meals, backups ----------------------------------------------
+  // --- Dishes and meals ----------------------------------------------------
   const recipes = must(await admin.from("recipes").select("id, name").eq("household_id", H), "recipes");
   const recipe = (name) => recipes.find((r) => r.name === name)?.id;
   async function ingredients(dish, list) {
@@ -533,18 +533,6 @@ async function seed() {
     await meal(addDays(comingWeek, i), dish, { cook, category });
   }
   must(await admin.from("weekly_reviews").insert({ household_id: H, week_start: weekStart, reviewed_at: at(addDays(weekStart, -1), "09:30").toISOString() }), "this week reviewed");
-
-  // Backups (ready-meal kits).
-  for (const [name, icon, parts] of [
-    ["Pasta and jar sauce", "🍝", [["Spaghetti noodles", "Pantry", 1, 2, 1], ["Jar of pasta sauce", "Pantry", 1, 0, 1], ["Parmesan", "Dairy", 1, 1, 1]]],
-    ["Frozen pizza night", "🍕", [["Frozen pizza", "Frozen", 2, 3, 2]]],
-    ["Mac and cheese box", "🧀", [["Boxed mac and cheese", "Pantry", 2, 4, 2], ["Frozen peas", "Frozen", 1, 1, 1]]],
-  ]) {
-    const r = await insert("recipes", { household_id: H, name, icon: e(icon), is_backup: true, serves: 4 });
-    const rows = [];
-    for (const [i, [part, aisle, uses, onHand, keep]] of parts.entries()) rows.push({ household_id: H, recipe_id: r.id, item_id: await item(part, aisle), uses, on_hand: onHand, keep_at_least: keep, position: i });
-    await insert("backup_parts", rows);
-  }
 
   // This week's grocery list: menu lines (one combined from several meals),
   // hand-added lines, and a couple already ticked.

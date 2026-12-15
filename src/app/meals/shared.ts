@@ -188,20 +188,3 @@ export async function syncHeadsUps(householdId: string, mealId: string, timeZone
     .filter((r) => r.due_date >= today);
   if (rows.length > 0) await supabase.from("task_instances").insert(rows);
 }
-
-/** The next date after this one (within two weeks) with nothing planned at that meal time. */
-export async function nextFreeDate(supabase: Supabase, after: LocalDate, mealTimeId: string): Promise<LocalDate> {
-  const { data } = await supabase
-    .from("meals")
-    .select("date")
-    .eq("meal_time_id", mealTimeId)
-    .in("status", ["planned", "cooked"])
-    .gt("date", after)
-    .lte("date", addDays(after, 14));
-  const taken = new Set((data ?? []).map((m) => m.date));
-  for (let i = 1; i <= 14; i++) {
-    const d = addDays(after, i);
-    if (!taken.has(d)) return d;
-  }
-  return addDays(after, 1);
-}

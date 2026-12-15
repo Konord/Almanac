@@ -38,18 +38,11 @@ export async function readGroceries(): Promise<GroceriesResult> {
 export async function tickGrocery(id: string, checked: boolean): Promise<GroceriesResult> {
   await requireHousehold();
   const supabase = await createClient();
-  const { data: line, error } = await supabase
+  const { error } = await supabase
     .from("shopping_list")
     .update({ checked, checked_at: checked ? new Date().toISOString() : null })
-    .eq("id", id)
-    .select("backup_part_id, amount")
-    .maybeSingle();
+    .eq("id", id);
   if (error) return { ok: false, error: error.message };
-  // A backup part bought here goes back into its count.
-  if (line?.backup_part_id && checked) {
-    const { data: part } = await supabase.from("backup_parts").select("on_hand").eq("id", line.backup_part_id).maybeSingle();
-    if (part) await supabase.from("backup_parts").update({ on_hand: Number(part.on_hand) + Number(line.amount ?? 1) }).eq("id", line.backup_part_id);
-  }
   refresh();
   return lines();
 }

@@ -9,7 +9,7 @@ import { forAdding, mainDish, mainsUnder, oftenWith, type DraftDish, type PairCo
 import type { DraftMeal } from "@/lib/weekly-review";
 import type { ReviewData, ReviewDish } from "./data";
 import { addQuickDish } from "./dish-actions";
-import { Box, CloseButton, Face, Pager, Tile, type Person } from "./parts";
+import { Box, CloseButton, Face, Pager, type Person } from "./parts";
 
 /*
  * The meal picker (Connor, 2026-12-15: dishes only, no meals). Tapping a
@@ -37,10 +37,9 @@ export type MealTarget = {
 };
 
 /** "mains": the mains as tiles, filtered by a tag ("all", or a tag's id). */
-type Mode = { name: "mains"; tab: string } | { name: "plate" } | { name: "backups" };
+type Mode = { name: "mains"; tab: string } | { name: "plate" };
 const ALL = "all";
 
-const BACKUPS_PER_PAGE = 11;
 /** Main tiles per page: 6 across, 2 down (the last page keeps a spot for a new main). */
 const MAINS_PER_PAGE = 11;
 const CHIPS_PER_PAGE = 8;
@@ -90,7 +89,6 @@ export function MealBox({
   const tags = data.categories.filter((c) => !c.is_leftovers);
   const blank = blankId ? data.categories.find((c) => c.id === blankId) : undefined;
   const category = new Map(data.categories.map((c) => [c.id, c]));
-  const backups = dishes.filter((r) => r.is_backup);
 
   const base = (): DraftMeal => meal ?? { id: `new-${newId()}`, date: target.date, mealTimeId: target.mealTimeId, categoryId: null, dishes: [], memberIds: target.eaters };
 
@@ -203,29 +201,6 @@ export function MealBox({
         )}
       </div>
     );
-  } else if (mode.name === "backups") {
-    pages = Math.max(1, Math.ceil(backups.length / BACKUPS_PER_PAGE));
-    const shown = backups.slice(page * BACKUPS_PER_PAGE, (page + 1) * BACKUPS_PER_PAGE);
-    body = (
-      <div className="flex flex-col gap-3">
-        <h3 className="text-sm font-bold tracking-wide text-ink-muted uppercase">Backup meals</h3>
-        {backups.length === 0 ? <p className="text-lg text-ink-muted">No backup meals yet.</p> : null}
-        <div className="grid grid-cols-3 gap-3.5 sm:grid-cols-6">
-          {shown.map((r) => (
-            <Tile
-              key={r.id}
-              icon={r.icon}
-              label={r.name}
-              on={mainId === r.id}
-              onClick={() => {
-                onChange({ ...base(), categoryId: null, dishes: [{ recipeId: r.id, batches: 1 }] });
-                onClose();
-              }}
-            />
-          ))}
-        </div>
-      </div>
-    );
   } else if (meal) {
     body = <Plate meal={meal} dishes={dishes} dish={dish} pairs={data.pairs} members={members} onChange={onChange} onDish={(d) => setNewDishes((x) => [...x, d])} onPickMain={() => go({ name: "mains", tab: meal.categoryId && meal.categoryId !== blankId ? meal.categoryId : ALL })} />;
   }
@@ -233,9 +208,7 @@ export function MealBox({
   const back =
     mode.name === "plate"
       ? { label: "Change main", to: { name: "mains", tab: meal?.categoryId && meal.categoryId !== blankId ? meal.categoryId : ALL } as Mode }
-      : mode.name === "backups"
-        ? { label: "Mains", to: { name: "mains", tab: ALL } as Mode }
-        : null;
+      : null;
 
   return (
     <Box label={`${title}, ${target.where}`} width="w-[90rem]" onClose={onClose}>
@@ -254,10 +227,9 @@ export function MealBox({
         <CloseButton onClick={onClose} />
       </div>
 
-      <div className={`flex min-h-0 flex-col ${mode.name === "mains" || mode.name === "plate" ? "h-[41rem]" : ""}`}>{body}</div>
+      <div className="flex h-[41rem] min-h-0 flex-col">{body}</div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-frame pt-4.5">
-        {/* "Use a backup meal" is hidden for now (Connor, 2026-11-10); it returns with backup meals. */}
         {meal ? (
           <button type="button" onClick={onAddAnother} className="flex min-h-[var(--touch-target)] items-center gap-2 rounded-2xl bg-rail px-5 text-lg font-bold text-ink hover:bg-panel">
             <Plus size="1.25rem" weight="bold" aria-hidden />
