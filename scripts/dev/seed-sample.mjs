@@ -197,7 +197,7 @@ async function seed() {
   await insert("routine_checks", tickable.map((s) => ({ household_id: H, member_id: S, step_id: s.id, check_date: today })));
 
   // A family routine (Connor's morning) with its own steps.
-  const coffee = await insert("routine_templates", { household_id: H, name: "Morning kitchen", kind: "morning", audience: "adult", anchor: "wake", anchor_offset: 10, usual_minutes: 30 });
+  const coffee = await insert("routine_templates", { household_id: H, name: "Morning kitchen", kind: "morning", audience: "adult", usual_start: "06:40", usual_minutes: 30 });
   await insert(
     "routine_steps",
     [
@@ -208,6 +208,22 @@ async function seed() {
     ].map(([text, icon], i) => ({ household_id: H, template_id: coffee.id, text, icon: e(icon), position: i })),
   );
   await insert("routine_assignments", [{ household_id: H, template_id: coffee.id, member_id: C, day_type_id: typeOf(C, "Work day") }]);
+
+  // A Together routine: one checklist for the whole family, any tick counts for everyone.
+  const cleanup = await insert("routine_templates", { household_id: H, name: "Cleanup after dinner", kind: "night", audience: "everyone", usual_start: "18:40", usual_minutes: 20, together: true });
+  await insert(
+    "routine_steps",
+    [
+      ["Clear the table", "🍽️"],
+      ["Load the dishwasher", "🫧"],
+      ["Wipe the counters", "✨"],
+      ["Sweep", "🧹"],
+    ].map(([text, icon], i) => ({ household_id: H, template_id: cleanup.id, text, icon: e(icon), position: i })),
+  );
+  await insert(
+    "routine_assignments",
+    refreshed.filter((d) => [C, A, S, X].includes(d.member_id)).map((d) => ({ household_id: H, template_id: cleanup.id, member_id: d.member_id, day_type_id: d.id })),
+  );
 
   // --- Events ---------------------------------------------------------------
   const eventMembers = [];

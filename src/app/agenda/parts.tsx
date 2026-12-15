@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, MapPin } from "@phosphor-icons/react/dist/ssr";
+import { MapPin } from "@phosphor-icons/react/dist/ssr";
 import { Emoji } from "@/components/ui";
 import { EVERYONE_COLOUR, hand, soft, strong } from "@/lib/colours";
 import { SoonBadge } from "./fit";
@@ -47,7 +47,7 @@ export type AgendaEvent = {
  * events are bigger. Half an hour or less is the usual 6rem; it grows to
  * 13rem at two hours and stops there.
  */
-function cardHeight(minutes: number | null): string | undefined {
+export function cardHeight(minutes: number | null): string | undefined {
   if (minutes === null || minutes <= 30) return undefined;
   const share = Math.min(1, (minutes - 30) / 90);
   return `${(6 + share * 7).toFixed(2)}rem`;
@@ -84,51 +84,6 @@ export function EventCard({ event }: { event: AgendaEvent }) {
         ) : null}
       </span>
     </Link>
-  );
-}
-
-export type AgendaRoutine = {
-  key: string;
-  title: string;
-  emoji: string;
-  start: string;
-  past: boolean;
-  /** Each person on it: tap a name to open their checklist. */
-  people: { name: string; colour: string; href: string; done: boolean; count: string }[];
-};
-
-/**
- * A routine at the time it starts: a slimmer, neutral card with the
- * people doing it. Tapping a name opens that person's checklist in the
- * right-hand column (where steps get ticked).
- */
-export function RoutineCard({ routine }: { routine: AgendaRoutine }) {
-  const allDone = routine.people.every((p) => p.done);
-  return (
-    <div
-      data-card
-      {...(routine.past || allDone ? { "data-past": "" } : {})}
-      className="grid min-h-[4.25rem] shrink-0 grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 rounded-[var(--radius-card)] bg-panel py-[0.4rem] pr-3 pl-7"
-    >
-      <span className={`tabular text-[1.25rem] font-extrabold ${routine.past || allDone ? "text-ink-muted" : "text-ink-soft"}`}>{routine.start}</span>
-      <Emoji emoji={routine.emoji} className={`size-10 justify-self-center ${routine.past || allDone ? "opacity-65" : ""}`} />
-      <span className="flex min-w-0 items-center gap-3">
-        <span className={`min-w-0 flex-1 truncate font-hand text-[1.5rem] ${routine.past || allDone ? "text-ink-muted" : "text-ink"}`}>{routine.title}</span>
-        {routine.people.map((p) => (
-          <Link
-            key={p.href}
-            href={p.href}
-            scroll={false}
-            aria-label={`${p.name}'s ${routine.title}, ${p.done ? "done" : `${p.count} done`}: open the checklist`}
-            className="flex min-h-12 shrink-0 items-center gap-1.5 rounded-full bg-board px-4 text-[1.25rem] font-bold"
-            style={{ color: hand(p.colour) }}
-          >
-            {p.done ? <Check size="1.125rem" weight="bold" aria-hidden /> : <span aria-hidden className="size-3 rounded-full" style={{ background: strong(p.colour) }} />}
-            {p.name}
-          </Link>
-        ))}
-      </span>
-    </div>
   );
 }
 

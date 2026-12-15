@@ -122,6 +122,33 @@ function endedSet(ends: { member_id: string; template_id: string }[], templates:
 }
 
 /**
+ * The ticks and early ends for every date from `from` to `to` (the Week's
+ * Routines view), keyed by date like loadRoutines() keys one date.
+ */
+export async function loadRoutineTicks(
+  from: LocalDate,
+  to: LocalDate,
+  templates: { id: string; together: boolean }[],
+  members: { id: string }[],
+): Promise<Map<LocalDate, { checked: Set<string>; ended: Set<string> }>> {
+  const supabase = await createClient();
+  const [checks, ends] = await Promise.all([
+    supabase.from("routine_checks").select("member_id, step_id, check_date").gte("check_date", from).lte("check_date", to),
+    supabase.from("routine_ends").select("member_id, template_id, end_date").gte("end_date", from).lte("end_date", to),
+  ]);
+  if (checks.error) throw checks.error;
+  if (ends.error) throw ends.error;
+  const byDate = new Map<LocalDate, { checked: Set<string>; ended: Set<string> }>();
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    byDate.set(d, {
+      checked: new Set((checks.data ?? []).filter((c) => c.check_date === d).map((c) => `${c.member_id ?? TOGETHER}:${c.step_id}`)),
+      ended: endedSet((ends.data ?? []).filter((e) => e.end_date === d), templates, members),
+    });
+  }
+  return byDate;
+}
+
+/**
  * Who has which kind of day on each date from `from` to `to`, for screens
  * that need more than the week loadRoutines() covers (the chore planner).
  */
