@@ -62,10 +62,16 @@ test("the big set: searches standard names and keywords, best first", () => {
 });
 
 test("the big set leaves out what Connor didn't want", () => {
-  for (const e of ["🕐", "🗾", "💾", "📼", "💶", "♈", "⬆", "🔟", "🈳", "🚾", "🇨🇦", "👨‍🍳", "⚰"]) {
+  for (const e of ["🗾", "💾", "📼", "💶", "♈", "⬆", "🔟", "🈳", "⚰", "🇦🇫"]) {
     assert.equal(emojiImage(e), null, `${e} should be left out`);
   }
   for (const e of ["⛪", "🪦", "🍺", "🗡", "🔴", "🌕", "🧑‍🍳", "🏁"]) assert.ok(emojiImage(e), `${e} should be in`);
+});
+
+test("the useful ones added back (2026-12-15): hands, men and women, families, clocks, a few flags and signs", () => {
+  for (const e of ["🤌", "👨‍🍳", "👩‍🏫", "👵", "💃", "👨‍👩‍👧‍👦", "🕐", "🇨🇦", "🏳️‍🌈", "🚻", "🚾", "🟥", "➕", "🆕"]) {
+    assert.ok(emojiImage(e), `${e} should be in`);
+  }
 });
 
 test("browsing a tab goes page by page", () => {
@@ -123,4 +129,10 @@ test("used most counts things, picks here count double, ties go to the newest", 
   assert.deepEqual(usedMost(history, ["🍕"]), ["🍕", "🏒", "🦷", "🧺"]);
   assert.deepEqual(usedMost(history, [], 2), ["🏒", "🦷"]);
   assert.deepEqual(usedMost([{ name: "Bed", emoji: "🛏️" }], ["🛏"]), ["🛏"]);
+});
+
+test("search puts our ideas for the word first", () => {
+  const found = searchEmoji("canada").map((c) => c.emoji);
+  assert.deepEqual(found.slice(0, 2), ["🇨🇦", "🍁"]);
+  assert.equal(searchEmoji("swimming")[0].emoji, "🏊");
 });

@@ -304,12 +304,15 @@ export function searchEmoji(query: string, limit = 18, group?: number): EmojiCho
     if (terms.every((t) => c.words.some((w) => w.startsWith(t)))) return 4;
     return 5;
   };
-  return pool
+  const found = pool
     .map((c, i) => ({ c, s: score(c), i }))
     .filter((x) => x.s >= 0)
     .sort((a, b) => a.s - b.s || a.i - b.i)
-    .slice(0, limit)
     .map((x) => x.c);
+  // Our family-life ideas for the word come first ("canada" → the flag and the maple leaf).
+  const ideaKey = wordForms(q).find((f) => IDEAS.has(f));
+  const ideas = (ideaKey ? (IDEAS.get(ideaKey) ?? []) : []).flatMap((e) => choiceFor(e) ?? []).filter((c) => group === undefined || c.group === group);
+  return [...ideas, ...found.filter((c) => !ideas.includes(c))].slice(0, limit);
 }
 
 /** One page of a tab's pictures, for browsing without a search. */
