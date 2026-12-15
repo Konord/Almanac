@@ -3,13 +3,12 @@ import { Check } from "@phosphor-icons/react/dist/ssr";
 import { Emoji } from "@/components/ui";
 import { hand, soft, strong } from "@/lib/colours";
 import { cardColours, cardHeight } from "./parts";
-import { NowThrough } from "./now-through";
 
 /*
  * The Agenda's Routines view (Connor, 2026-12-15): the day's routines as
  * cards sized by how long they last, like event cards. Routines that start
- * at the same time sit side by side. The red Now line cuts through the
- * routine that's on, with no time label, and moves down as it goes.
+ * at the same time sit side by side. Once a routine's time is over it
+ * slips off the top (Connor, 2026-12-15: no Now line).
  */
 
 export type AgendaRoutineCard = {
@@ -23,21 +22,21 @@ export type AgendaRoutineCard = {
   /** The steps, "Get dressed · Breakfast · Brush teeth" */
   steps: string;
   minutes: number;
+  /** Its time is over (the page leaves these out). */
   past: boolean;
+  /** Everyone on it is finished: the card fades. */
+  done: boolean;
   /** One checklist for everyone on it. */
   together: boolean;
   colours: string[];
   /** A chip per person (one chip for a Together routine): tap to open the checklist. */
   chips: { key: string; label: string; colours: string[]; href: string; done: boolean; count: string }[];
-  /** On now: the Now line crosses the card. */
-  now: { startsAt: string; endsAt: string; locale: string; timeZone: string } | null;
 };
 
 /** Routines starting at the same time, in one row (data-card for the Agenda's fitting). */
 export function RoutineRow({ cards }: { cards: AgendaRoutineCard[] }) {
-  const past = cards.every((c) => c.past);
   return (
-    <div data-card {...(past ? { "data-past": "" } : {})} className="flex shrink-0 gap-4">
+    <div data-card className="flex shrink-0 gap-4">
       {cards.map((c) => (
         <RoutineTile key={c.key} card={c} squeezed={cards.length > 1} />
       ))}
@@ -49,17 +48,16 @@ function RoutineTile({ card, squeezed }: { card: AgendaRoutineCard; squeezed: bo
   const { tint, bar } = cardColours(card.colours);
   const background = card.together && card.colours.length > 1 ? `linear-gradient(90deg, ${card.colours.map((c) => soft(c)).join(", ")})` : tint;
   const ink = !card.together && card.colours.length === 1 ? hand(card.colours[0]) : undefined;
-  const faded = card.past;
+  const faded = card.past || card.done;
   return (
     <div
-      className={`relative grid min-h-24 min-w-0 flex-1 basis-0 items-center rounded-[var(--radius-card)] py-[0.9rem] ${
+      className={`relative grid min-h-24 min-w-0 flex-1 basis-0 items-center overflow-hidden rounded-[var(--radius-card)] py-[0.9rem] ${
         // Side by side: the time keeps one line, the chips stack, the rest shares less room.
         squeezed ? "grid-cols-[auto_2.75rem_minmax(0,1fr)_auto] gap-3 pr-4 pl-6" : "grid-cols-[8.5rem_3.5rem_minmax(0,1fr)_auto] gap-5 pr-5 pl-7"
       }`}
       style={{ background, minHeight: cardHeight(card.minutes) }}
     >
-      {card.now ? <NowThrough {...card.now} label={false} /> : null}
-      <span aria-hidden className={`absolute inset-y-0 left-0 w-2 rounded-l-[var(--radius-card)] ${faded ? "opacity-40" : ""}`} style={{ background: card.together ? "var(--color-ink)" : bar }} />
+      <span aria-hidden className={`absolute inset-y-0 left-0 w-2 ${faded ? "opacity-40" : ""}`} style={{ background: card.together ? "var(--color-ink)" : bar }} />
       <span className={`tabular whitespace-nowrap text-[1.75rem] leading-[1.05] ${faded ? "font-bold text-ink-muted" : "font-extrabold text-ink"}`}>
         {card.start}
         <span className={`block text-[1.125rem] font-semibold ${faded ? "text-ink-muted" : "text-ink-soft"}`}>until {card.until}</span>

@@ -11,14 +11,13 @@ import { EditEventSheet, readEditing } from "./edit-event";
 import { QuickAddSheet, readAdding } from "./adding";
 import { loadCalendar, rangeOf } from "./data";
 import type { CalendarEvent, CalendarItem, Member } from "./types";
-import { loadBreaks, loadRoutineTicks, loadRoutines } from "../routines/data";
+import { loadBreaks, loadRoutines } from "../routines/data";
 import { loadSpecialDays } from "../holidays/data";
 import { RoutineChecklist } from "../routines/routine-checklist";
 import { loadTodos } from "../chores/data";
 import { onCalendar } from "@/lib/todos";
 import { MonthView, eventsOnDay, isAllDayStyle, minutesIntoDay } from "./views";
 import { WeekView, type WeekMeal } from "./week";
-import { WeekRoutinesView } from "./week-routines";
 import { loadMealBasics, loadMeals } from "../meals/data";
 import { cookHref, placeTodayMeals } from "../meals/today";
 import { TodayPanel } from "../today-panel/panel";
@@ -47,8 +46,6 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
 
   const today = localDateOf(new Date(), timeZone);
   const view: View = firstParam(params.view) === "month" ? "month" : "week";
-  // Week shows events (the usual) or the week's routines (Connor, 2026-12-15). Month is events only.
-  const routinesView = view === "week" && firstParam(params.show) === "routines";
   const rolling = household.settings.monthStyle === "rolling";
   const dateParam = firstParam(params.date);
   const anchor = dateParam && isLocalDate(dateParam) ? dateParam : today;
@@ -74,13 +71,10 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
   // The person filter is left out for now (Connor, 2026-11-16): everyone's things show.
   const events: CalendarItem[] = items;
   // The week view shows each day's dinner under the date, and list tasks with a time as points.
-  const eventsWeek = view === "week" && !routinesView;
+  const eventsWeek = view === "week";
   const weekMeals = eventsWeek ? await mealsFor(days, events, members, timeZone) : new Map<LocalDate, WeekMeal[]>();
   const weekTasks =
     eventsWeek ? (await loadTodos()).todos.filter((t) => onCalendar(t) && t.due_date! >= days[0] && t.due_date! <= days[days.length - 1]) : [];
-  // The Routines view: the week's routines (kinds of day from the week's first day on) and each day's ticks.
-  const weekRoutines = routinesView ? await loadRoutines(days[0]) : null;
-  const weekTicks = weekRoutines ? await loadRoutineTicks(days[0], days[days.length - 1], weekRoutines.templates, weekRoutines.members) : null;
   const { placing, pending, templateHref } = readAdding(params, household.settings, members, templates, "/calendar");
   const memberById = new Map(members.map((m) => [m.id, m]));
 
@@ -88,14 +82,14 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
   const editing = readEditing(params);
 
   // While adding, moving between weeks or views keeps you in adding mode.
-  const current: Record<string, string | null> = { view, date: anchor, placing: placing ? "1" : null, show: routinesView ? "routines" : null };
+  const current: Record<string, string | null> = { view, date: anchor, placing: placing ? "1" : null };
   const href = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams();
     const merged: Record<string, string | null> = { ...current, ...changes };
     for (const [key, value] of Object.entries(merged)) if (value) next.set(key, value);
     return `/calendar?${next.toString()}`;
   };
-  const returnTo = `view=${view}&date=${anchor}${routinesView ? "&show=routines" : ""}`;
+  const returnTo = `view=${view}&date=${anchor}`;
   const closeHref = href({ edit: null, occ: null, add: null, panel: null, placing: null });
   /** Where tapping a day or time while adding goes (start and length get added for a time). */
   const addHref = (day: LocalDate, extra: Record<string, string> = {}) => href({ add: day, edit: null, panel: null, placing: null, ...extra });
@@ -166,32 +160,20 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
               </>
             }
             tabs={
-              <div className="flex items-center gap-[0.6rem]">
-                {view === "week" ? (
-                  <Segmented
-                    label="Show"
-                    options={[
-                      { href: href({ show: null, edit: null, add: null, panel: null }), label: "Events", active: !routinesView },
-                      { href: href({ show: "routines", placing: null, edit: null, add: null, panel: null }), label: "Routines", active: routinesView },
-                    ]}
-                  />
-                ) : null}
-                <Segmented
+              <Segmented
                   label="View"
                   options={[
-                    { href: routinesView ? "/?show=routines" : "/", label: "Agenda", active: false },
+                    { href: "/", label: "Agenda", active: false },
                     // The tabs always bring you back to today (Connor, 2026-11-26), instead of a "This week" button.
                     { href: href({ view: "week", date: null, edit: null, add: null, panel: null }), label: "Week", active: view === "week" },
-                    { href: href({ view: "month", date: null, show: null, edit: null, add: null, panel: null }), label: "Month", active: view === "month" },
+                    { href: href({ view: "month", date: null, edit: null, add: null, panel: null }), label: "Month", active: view === "month" },
                   ]}
                 />
-              </div>
             }
             action={
               // Add starts adding mode (tap a day, or a time on Week, to place it), or cancels it.
               <ActionLink
-                // Adding places an event, so the Routines view goes back to events for it.
-                href={placing ? closeHref : href({ placing: "1", show: null, edit: null, add: null, panel: null })}
+                href={placing ? closeHref : href({ placing: "1", edit: null, add: null, panel: null })}
                 scroll={false}
                 icon={placing ? X : Plus}
                 label={placing ? "Stop adding" : "Add an event"}
@@ -243,15 +225,6 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
               breaks={breaks}
               specials={specials}
               dayHref={(day) => (day === today ? "/" : `/?date=${day}`)}
-            />
-          ) : weekRoutines && weekTicks ? (
-            <WeekRoutinesView
-              household={household}
-              days={days}
-              today={today}
-              dataFor={(day) => ({ ...weekRoutines, ...(weekTicks.get(day) ?? { checked: new Set<string>(), ended: new Set<string>() }) })}
-              checklistHref={(templateId, memberId) => `${panelReturn}&routine=${templateId}&member=${memberId}`}
-              dropWhenOpen={days.filter((d) => !daysWithPanel(days, today).includes(d))}
             />
           ) : (
             <WeekView

@@ -9,7 +9,7 @@ import { WallRefresh } from "@/components/wall-refresh";
 import { eventEmoji } from "@/lib/emoji";
 import { requireHousehold } from "@/lib/household";
 import { addDays, isLocalDate, localDateOf, zonedToUtc, type LocalDate } from "@/lib/time";
-import { nowText, shortClockTime, untilText } from "@/lib/time-text";
+import { shortClockTime, untilText } from "@/lib/time-text";
 import { loadCalendar, rangeOf } from "./calendar/data";
 import type { CalendarItem } from "./calendar/types";
 import { loadSpecialDays } from "./holidays/data";
@@ -25,7 +25,8 @@ import { syncEventAndChoreHeadsUps } from "./heads-ups/sync";
 import { choreSchedule } from "./chores/plan";
 import { reviewReminder } from "./review/data";
 import { eventsOnDay, isAllDayStyle, isPointEvent, minutesIntoDay } from "./calendar/views";
-import { AgendaFit, NowLabel } from "./agenda/fit";
+import { AgendaFit } from "./agenda/fit";
+import { RefreshAt } from "./agenda/refresh-at";
 import { AllDayStrip, ComingUp, EventCard, MealCard, type AgendaEvent, type AgendaMeal, type AllDayChip, type ComingUpItem } from "./agenda/parts";
 import { RoutineRow, type AgendaRoutineCard } from "./agenda/routine-cards";
 
@@ -36,8 +37,9 @@ import { RoutineRow, type AgendaRoutineCard } from "./agenda/routine-cards";
  *   - the header: the weekday (or a holiday's name and picture) with the
  *     date on its baseline, Today | Week | Month, and Add;
  *   - left, one white panel: the all-day strip, then today's events and
- *     meals as cards in time order, with the red Now line between what's
- *     finished (faded) and what's next, and "Coming up" when there's room;
+ *     meals as cards in time order, and "Coming up" when there's room.
+ *     There's no Now line (Connor, 2026-12-15): once something's time is
+ *     over it slips off the top and the next thing takes the top spot;
  *   - right, 36rem: the dinner card above the Daily List (and the other
  *     boxes it flips to).
  *
@@ -147,14 +149,8 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
     .filter((e) => isToday && new Date(e.starts_at).getTime() > now.getTime())
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
   type Card =
-    | { kind: "event"; startMin: number; past: boolean; event: AgendaEvent }
-    | { kind: "meal"; startMin: number; past: boolean; meal: AgendaMeal };
-  // The event happening now (the earliest-started one): the Now line crosses it instead of sitting between cards (Connor, 2026-12-15).
-  const current = isToday
-    ? timed
-        .filter((e) => !isPointEvent(e) && new Date(e.starts_at).getTime() <= now.getTime() && new Date(e.ends_at).getTime() > now.getTime())
-        .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0]
-    : undefined;
+    | { kind: "event"; startMin: number; gone: boolean; event: AgendaEvent }
+    | { kind: "meal"; startMin: number; gone: boolean; meal: AgendaMeal };
   const cards: Card[] = [
     ...timed.map((e): Card => {
       const startMin = startOf(e);
@@ -164,7 +160,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
       return {
         kind: "event",
         startMin,
-        past,
+        gone: past,
         event: {
           key: e.id,
           title: e.title,
@@ -178,7 +174,6 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
           past,
           // Longer events get taller cards (Connor, 2026-12-15).
           minutes: point ? null : Math.max(0, endOf(e) - startMin),
-          now: current && e.id === current.id ? { startsAt: e.starts_at, endsAt: e.ends_at, locale, timeZone } : null,
           soon: nextEvent && e.id === nextEvent.id ? { startsAt: e.starts_at, minutes: minutesAway > 0 && minutesAway <= 30 ? minutesAway : null } : null,
         },
       };
@@ -186,11 +181,12 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
     // The day's meals at their eating time. Leftovers shows as a plain card with nothing to open (Connor, 2026-12-15).
     ...placedMeals
       .map((m): Card => {
-        const past = isToday && (m.cooked || m.eatEnd <= nowMin);
+        const gone = isToday && m.eatEnd <= nowMin;
+        const past = gone || (isToday && m.cooked);
         return {
           kind: "meal",
           startMin: m.eatStart,
-          past,
+          gone,
           meal: {
             key: `meal:${m.id}`,
             label: m.mealTimeName,
@@ -204,8 +200,8 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
         };
       }),
   ].sort((a, b) => a.startMin - b.startMin);
-  const finished = cards.filter((c) => c.past);
-  const ahead = cards.filter((c) => !c.past);
+  // What's over has slipped off the top: only what's on or still to come shows.
+  const ahead = cards.filter((c) => !c.gone);
 
   // --- The all-day strip --------------------------------------------------------
   // Just what's really on today (Connor, 2026-11-16): all-day events and
@@ -271,7 +267,6 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
           count: `${p.routine.progress.done}/${p.routine.progress.total}`,
         });
         const first = g.people[0];
-        const onNow = isToday && startMin <= nowMin && nowMin < endMin;
         return {
           key: g.key,
           startMin,
@@ -281,28 +276,33 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
           until: untilText(zonedToUtc(day, hhmm(Math.min(endMin, 24 * 60 - 1)), timeZone), locale, timeZone),
           steps: first.routine.steps.map((x) => x.text).join(" · "),
           minutes: endMin - startMin,
-          past: (isToday && endMin <= nowMin) || g.people.every(finished),
+          past: isToday && endMin <= nowMin,
+          done: g.people.every(finished),
           together: g.template.together,
           colours: g.people.map((p) => p.member.colour),
           // A Together routine is one list: one chip with everyone's dots and the shared count.
           chips: g.template.together
             ? [{ ...chipOf(open[0] ?? first), key: "together", label: "Everyone", colours: g.people.map((p) => p.member.colour), done: g.people.every(finished) }]
             : g.people.map(chipOf),
-          now: onNow
-            ? { startsAt: zonedToUtc(day, hhmm(startMin), timeZone).toISOString(), endsAt: zonedToUtc(day, hhmm(Math.min(endMin, 24 * 60 - 1)), timeZone).toISOString(), locale, timeZone }
-            : null,
         };
       })
     : [];
   // Routines that start together share a row.
-  const routineRows: { startMin: number; past: boolean; cards: AgendaRoutineCard[] }[] = [];
-  for (const card of routineCards) {
+  const routineRows: { startMin: number; cards: AgendaRoutineCard[] }[] = [];
+  for (const card of routineCards.filter((c) => !c.past)) {
     const row = routineRows.at(-1);
     if (row && row.startMin === card.startMin) row.cards.push(card);
-    else routineRows.push({ startMin: card.startMin, past: false, cards: [card] });
+    else routineRows.push({ startMin: card.startMin, cards: [card] });
   }
-  for (const row of routineRows) row.past = row.cards.every((c) => c.past);
-  const routineNow = routineCards.some((c) => c.now);
+  // When the next thing ends, the page asks again so it slips off the top.
+  const endsAhead = isToday
+    ? [
+        ...timed.filter((e) => !isPointEvent(e)).map((e) => e.ends_at),
+        ...timed.filter((e) => isPointEvent(e)).map((e) => new Date(new Date(e.starts_at).getTime() + 60_000).toISOString()),
+        ...placedMeals.map((m) => zonedToUtc(day, hhmm(Math.min(m.eatEnd, 24 * 60 - 1)), timeZone).toISOString()),
+        ...routineCards.map((c) => zonedToUtc(day, hhmm(Math.min(c.startMin + c.minutes, 24 * 60 - 1)), timeZone).toISOString()),
+      ].filter((iso) => new Date(iso).getTime() > now.getTime())
+    : [];
 
   return (
     <>
@@ -310,6 +310,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
       {/* Everything here sits on white panels, so Christmas and Halloween colours are fine. */}
       <HolidayColoursHere />
       <WallRefresh timeZone={timeZone} />
+      <RefreshAt times={endsAhead} />
       <ScreenHeader
         title={hero ? hero.title : weekday}
         sub={hero ? `${weekday}, ${monthDay}` : monthDay}
@@ -336,7 +337,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
               label="View"
               options={[
                 { href: agendaHref(today, routinesView), label: "Agenda", active: isToday },
-                { href: `/calendar?view=week${routinesView ? "&show=routines" : ""}`, label: "Week", active: false },
+                { href: "/calendar?view=week", label: "Week", active: false },
                 { href: "/calendar?view=month", label: "Month", active: false },
               ]}
             />
@@ -363,15 +364,15 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
           >
             {routinesView ? (
               <>
-                {routineRows.filter((r) => r.past).map((r) => <RoutineRow key={r.cards[0].key} cards={r.cards} />)}
-                {isToday && !routineNow && routineRows.length > 0 ? <NowBetween locale={locale} timeZone={timeZone} now={now} /> : null}
-                {routineRows.filter((r) => !r.past).map((r) => <RoutineRow key={r.cards[0].key} cards={r.cards} />)}
-                {routineRows.length === 0 ? <p className="py-8 text-center text-[1.5rem] font-semibold text-ink-soft">No routines {isToday ? "today" : "this day"}.</p> : null}
+                {routineRows.map((r) => (
+                  <RoutineRow key={r.cards[0].key} cards={r.cards} />
+                ))}
+                {routineRows.length === 0 ? (
+                  <p className="py-8 text-center text-[1.5rem] font-semibold text-ink-soft">{isToday && routineCards.length > 0 ? "No more routines today." : `No routines ${isToday ? "today" : "this day"}.`}</p>
+                ) : null}
               </>
             ) : (
               <>
-                {finished.map(drawCard)}
-                {isToday && !current ? <NowBetween locale={locale} timeZone={timeZone} now={now} /> : null}
                 {ahead.map(drawCard)}
               </>
             )}
@@ -417,16 +418,6 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
         <QuickAddSheet pending={pending} members={members} dayKinds={dayKinds} templates={templates} templateHref={templateHref} closeHref={here} returnTo={addReturn} returnPath="/" />
       ) : null}
     </>
-  );
-}
-
-/** The red Now line between what's finished and what's next. */
-function NowBetween({ locale, timeZone, now }: { locale: string; timeZone: string; now: Date }) {
-  return (
-    <div className="tabular flex shrink-0 items-center gap-3 py-[0.1rem] text-[1.25rem] leading-[1.25] font-extrabold text-now">
-      <NowLabel locale={locale} timeZone={timeZone} initial={nowText(locale, timeZone, now)} />
-      <span aria-hidden className="h-[0.2rem] min-w-8 flex-1 rounded-full bg-now" />
-    </div>
   );
 }
 

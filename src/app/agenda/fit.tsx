@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { nowText } from "@/lib/time-text";
 
 /*
  * Fitting today into the agenda panel (Glance spec, "Coming up rule" and
@@ -137,16 +136,6 @@ function fitStrip(strip: HTMLElement | null) {
     more.title = hidden.join(", ");
     more.setAttribute("aria-label", `${hidden.length} more all day: ${hidden.join(", ")}`);
   }
-}
-
-/** "Now 8:40", ticking over on its own between page refreshes. */
-export function NowLabel({ timeZone, locale, initial }: { timeZone: string; locale: string; initial: string }) {
-  const [text, setText] = useState(initial);
-  useEffect(() => {
-    const id = setInterval(() => setText(nowText(locale, timeZone)), 15_000);
-    return () => clearInterval(id);
-  }, [locale, timeZone]);
-  return <span suppressHydrationWarning>Now {text}</span>;
 }
 
 /** "IN 20 MIN" on the next card, while it's 30 minutes away or less. */
