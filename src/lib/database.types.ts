@@ -1557,23 +1557,17 @@ isOneToOne: false
                   ]
                 },"routine_templates": {
                   Row: {
-                    "anchor": string,"anchor_meal_time_id": string | null,"anchor_offset": number,"audience": string,"created_at": string,"habit_since": string | null,"household_id": string,"id": string,"is_template": boolean,"kind": string,"loose": boolean,"name": string,"premade": boolean,"sort_order": number,"updated_at": string,"usual_minutes": number | null,"usual_start": string | null,"visibility": string
+                    "audience": string,"created_at": string,"habit_since": string | null,"household_id": string,"id": string,"is_template": boolean,"kind": string,"name": string,"premade": boolean,"sort_order": number,"updated_at": string,"usual_minutes": number,"usual_start": string,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "anchor": string,"anchor_meal_time_id"?: string | null,"anchor_offset"?: number,"audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id": string,"id"?: string,"is_template"?: boolean,"kind"?: string,"loose"?: boolean,"name": string,"premade"?: boolean,"sort_order"?: number,"updated_at"?: string,"usual_minutes"?: number | null,"usual_start"?: string | null,"visibility"?: string
+                    "audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id": string,"id"?: string,"is_template"?: boolean,"kind"?: string,"name": string,"premade"?: boolean,"sort_order"?: number,"updated_at"?: string,"usual_minutes"?: number,"usual_start"?: string | null,"visibility"?: string
                   }
                   Update: {
-                    "anchor"?: string,"anchor_meal_time_id"?: string | null,"anchor_offset"?: number,"audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id"?: string,"id"?: string,"is_template"?: boolean,"kind"?: string,"loose"?: boolean,"name"?: string,"premade"?: boolean,"sort_order"?: number,"updated_at"?: string,"usual_minutes"?: number | null,"usual_start"?: string | null,"visibility"?: string
+                    "audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id"?: string,"id"?: string,"is_template"?: boolean,"kind"?: string,"name"?: string,"premade"?: boolean,"sort_order"?: number,"updated_at"?: string,"usual_minutes"?: number,"usual_start"?: string | null,"visibility"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "routine_templates_anchor_meal_time_id_fkey"
-      columns: ["anchor_meal_time_id"]
-isOneToOne: false
-      referencedRelation: "meal_times"
-      referencedColumns: ["id"]
-    },{
       foreignKeyName: "routine_templates_household_id_fkey"
       columns: ["household_id"]
 isOneToOne: false

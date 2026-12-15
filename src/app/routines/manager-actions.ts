@@ -36,7 +36,7 @@ export async function saveRoutineManager(draft: ManagerDraft): Promise<SaveResul
   ]);
   for (const r of [routinesNow, stepsNow, usesNow, mealTimes, mealUsesNow, kinds, menuMeals]) if (r.error) return { ok: false, error: r.error.message };
 
-  // 0. Meal blocks first, so routines can come after a new one.
+  // 0. Meal blocks first.
   const keepMeals = new Set(draft.meals.filter((m) => !isNewId(m.id)).map((m) => m.id));
   const goneMeals = (mealTimes.data ?? []).filter((m) => !keepMeals.has(m.id)).map((m) => m.id);
   if (goneMeals.length > 0) {
@@ -57,7 +57,6 @@ export async function saveRoutineManager(draft: ManagerDraft): Promise<SaveResul
     }
   }
   const mealId = (id: string | null) => (id ? (realId.get(id) ?? id) : null);
-  const mealTime = (id: string | null) => draft.meals.find((m) => m.id === id)?.usual_time ?? null;
 
   // Who has which meal block on which kind of day.
   const wantedMeals = new Set(draft.mealUses.map((u) => `${mealId(u.meal_id)}|${u.member_id}|${u.day_type_id}`));
@@ -107,13 +106,9 @@ export async function saveRoutineManager(draft: ManagerDraft): Promise<SaveResul
   for (const [i, r] of draft.routines.entries()) {
     const row = {
       name: r.name.trim(),
-      kind: kindFor(r, mealTime(r.anchor_meal_time_id)),
-      anchor: r.anchor,
-      anchor_meal_time_id: r.anchor === "meal" ? mealId(r.anchor_meal_time_id) : null,
-      anchor_offset: r.anchor_offset,
-      usual_start: r.anchor === "clock" ? r.usual_start : null,
+      kind: kindFor(r),
+      usual_start: r.usual_start,
       usual_minutes: r.usual_minutes,
-      loose: r.loose,
       habit_since: r.habit_since,
       visibility: r.visibility,
       is_template: r.is_template,

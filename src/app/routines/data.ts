@@ -2,7 +2,6 @@ import { createClient } from "@/lib/supabase/server";
 import { dayFor, eventDates, type Break, type DayTypeData, type EventDay, type WeekSettings } from "@/lib/day-types";
 import { requireHousehold } from "@/lib/household";
 import { expandEvents } from "@/lib/recurrence";
-import type { Anchor } from "@/lib/routine-placement";
 import { assignmentsForDay, isRoutineKind, routineProgress, stepsForMember, type Progress, type RoutineKind } from "@/lib/routines";
 import { addDays, zonedToUtc, type LocalDate } from "@/lib/time";
 
@@ -25,10 +24,6 @@ export type RoutineTemplate = {
   visibility: string;
   usual_start: string | null;
   usual_minutes: number | null;
-  anchor: Anchor;
-  anchor_meal_time_id: string | null;
-  anchor_offset: number;
-  loose: boolean;
   /** When habit tracking was switched on; null when it's off. */
   habit_since: string | null;
   /** A starting point for new routines, never on anyone's day. */
@@ -80,7 +75,7 @@ export async function loadRoutines(date: LocalDate): Promise<RoutineData> {
       .order("name"),
     supabase
       .from("routine_templates")
-      .select("id, name, kind, audience, premade, visibility, usual_start, usual_minutes, anchor, anchor_meal_time_id, anchor_offset, loose, habit_since, is_template")
+      .select("id, name, kind, audience, premade, visibility, usual_start, usual_minutes, habit_since, is_template")
       .order("sort_order")
       .order("name"),
     supabase
@@ -104,7 +99,6 @@ export async function loadRoutines(date: LocalDate): Promise<RoutineData> {
     templates: (templates.data ?? []).map((t) => ({
       ...t,
       kind: isRoutineKind(t.kind) ? t.kind : "daily",
-      anchor: (["wake", "bed", "meal", "clock"] as const).find((a) => a === t.anchor) ?? "clock",
     })),
     steps: (steps.data ?? []).map(({ routine_step_members, ...step }) => ({
       ...step,

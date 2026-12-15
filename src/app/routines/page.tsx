@@ -34,12 +34,8 @@ async function Manager() {
     routines: data.templates.map((t) => ({
       id: t.id,
       name: t.name,
-      anchor: t.anchor,
-      anchor_meal_time_id: t.anchor_meal_time_id,
-      anchor_offset: t.anchor_offset,
-      usual_start: t.usual_start?.slice(0, 5) ?? (t.anchor === "clock" ? defaultStart(t.kind) : null),
+      usual_start: t.usual_start?.slice(0, 5) ?? defaultStart(t.kind),
       usual_minutes: t.usual_minutes ?? DEFAULT_MINUTES,
-      loose: t.loose,
       habit_since: t.habit_since,
       visibility: t.visibility,
       is_template: t.is_template,
@@ -81,7 +77,6 @@ async function Manager() {
       weekStartsOn={household.settings.weekStartsOn}
       today={today}
       locale={household.settings.locale}
-      flexMinutes={household.settings.routineFlexMinutes}
     />
   );
 }
