@@ -29,7 +29,8 @@ import { HealthBox } from "./health-box";
 import { SpotifyBox } from "./spotify-box";
 import { loadHealthLogs, loadTrackers } from "../habits/health-data";
 import { FitList } from "@/components/fit-list";
-import { ListRow } from "@/components/list-row";
+import { ListRow, type SwipeAction } from "@/components/list-row";
+import { putOffToTomorrow, swapChore } from "./row-actions";
 
 /**
  * The Today panel: the Glance right-hand column on the Agenda, and the
@@ -404,9 +405,23 @@ export async function TodayPanel({
             ["date", listDay],
             ["returnTo", returnTo],
           ];
+    // Swipe left on today's to-dos and chores: tomorrow, swap (chores) and edit (Connor, 2026-12-15).
+    const swipe: SwipeAction[] | undefined =
+      row.kind === "todo" && !ahead
+        ? [
+            { kind: "later", label: `Tomorrow: ${title}`, run: putOffToTomorrow, id: row.todo.id },
+            ...(row.todo.template_id ? [{ kind: "swap" as const, label: `Swap ${title} for another chore`, run: swapChore, id: row.todo.id }] : []),
+            ...(row.todo.template_id
+              ? [{ kind: "edit" as const, label: `Edit ${title} in Chores`, href: "/chores" }]
+              : onItsList(row.todo)
+                ? [{ kind: "edit" as const, label: `Edit ${title}`, href: `/lists?list=${row.todo.list_id}&edit=${row.todo.id}` }]
+                : []),
+          ]
+        : undefined;
     return (
       <ListRow
         key={row.key}
+        swipe={swipe}
         tick={{ action: row.kind === "todo" ? toggleTodo : row.stepIds.length === 1 ? toggleStep : tickSteps, fields }}
         title={title}
         ink={hand(colour)}
