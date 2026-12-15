@@ -25,16 +25,15 @@ export async function saveRoutineManager(draft: ManagerDraft): Promise<SaveResul
   if (draft.routines.some((r) => !isVisibility(r.visibility))) return { ok: false, error: "Choose who can see each routine." };
 
   const supabase = await createClient();
-  const [routinesNow, stepsNow, usesNow, mealTimes, mealUsesNow, kinds, menuMeals] = await Promise.all([
+  const [routinesNow, stepsNow, usesNow, mealTimes, mealUsesNow, kinds] = await Promise.all([
     supabase.from("routine_templates").select("id, name"),
     supabase.from("routine_steps").select("id, template_id"),
     supabase.from("routine_assignments").select("id, template_id, member_id, day_type_id").not("day_type_id", "is", null),
     supabase.from("meal_times").select("id"),
     supabase.from("meal_time_uses").select("id, meal_time_id, member_id, day_type_id"),
     supabase.from("meal_categories").select("id"),
-    supabase.from("menu_meals").select("id"),
   ]);
-  for (const r of [routinesNow, stepsNow, usesNow, mealTimes, mealUsesNow, kinds, menuMeals]) if (r.error) return { ok: false, error: r.error.message };
+  for (const r of [routinesNow, stepsNow, usesNow, mealTimes, mealUsesNow, kinds]) if (r.error) return { ok: false, error: r.error.message };
 
   // 0. Meal blocks first.
   const keepMeals = new Set(draft.meals.filter((m) => !isNewId(m.id)).map((m) => m.id));
@@ -81,16 +80,14 @@ export async function saveRoutineManager(draft: ManagerDraft): Promise<SaveResul
     if (error) return { ok: false, error: error.message };
   }
 
-  // Weekday presets (Tuesday dinner is Tacos).
+  // Weekday presets (Tuesday dinner is Tacos): a tag only (Connor, 2026-12-15); the Planner opens on it.
   const kindIds = new Set((kinds.data ?? []).map((k) => k.id));
-  const menuMealIds = new Set((menuMeals.data ?? []).map((m) => m.id));
   const presets: PresetRow[] = draft.meals.flatMap((m) =>
     m.presets.flatMap((value, weekday) => {
-      if (!value) return [];
+      if (!value?.startsWith("c:")) return [];
       const id = value.slice(2);
-      const isKind = value.startsWith("c:");
-      if (isKind ? !kindIds.has(id) : !menuMealIds.has(id)) return [];
-      return [{ household_id: household.id, weekday, meal_time_id: mealId(m.id)!, category_id: isKind ? id : null, menu_meal_id: isKind ? null : id }];
+      if (!kindIds.has(id)) return [];
+      return [{ household_id: household.id, weekday, meal_time_id: mealId(m.id)!, category_id: id }];
     }),
   );
   const presetProblem = await writePresets(supabase, household.id, localDateOf(new Date(), household.settings.timeZone), presets);

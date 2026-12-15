@@ -94,7 +94,6 @@ const meal = (id: string, extra: Partial<DraftMeal> = {}): DraftMeal => ({
   date: TUE,
   mealTimeId: "dinner",
   categoryId: "pasta",
-  menuMealId: null,
   dishes: [],
   memberIds: [],
   ...extra,

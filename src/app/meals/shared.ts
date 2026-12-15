@@ -47,30 +47,21 @@ export async function ensurePresets(householdId: string, weekStart: LocalDate, t
 
 /**
  * Adds preset meals to these dates. A meal block's preset for a weekday
- * (Tuesday dinner is Tacos, or Spaghetti) goes on the days someone has that
- * block, for those people, unless that block already has a meal that day.
- * A kind of meal with one meal gets that meal (and its dishes, with last
- * time's picks left to choose); with several, the kind waits for someone to
- * pick one in the review. Leftovers goes on as the blank.
+ * (Tuesday dinner is Tacos) goes on the days someone has that block, for
+ * those people, unless that block already has a meal that day. It goes on
+ * as just the tag: the Planner opens on that tag to pick the main
+ * (Connor, 2026-12-15). Leftovers goes on as the blank.
  */
 export async function applyPresets(supabase: Supabase, householdId: string, dates: LocalDate[]): Promise<void> {
   if (dates.length === 0) return;
-  const [presets, existing, links, spots, uses, cats] = await Promise.all([
-    supabase.from("meal_presets").select("weekday, meal_time_id, category_id, menu_meal_id"),
+  const [presets, existing, uses] = await Promise.all([
+    supabase.from("meal_presets").select("weekday, meal_time_id, category_id"),
     supabase.from("meals").select("date, meal_time_id").gte("date", dates[0]).lte("date", dates[dates.length - 1]),
-    supabase.from("menu_meal_categories").select("menu_meal_id, category_id"),
-    supabase.from("menu_meal_spots").select("menu_meal_id, position, kind_id, recipe_id, batches").order("position"),
     supabase.from("meal_time_uses").select("meal_time_id, member_id, day_type_id"),
-    supabase.from("meal_categories").select("id, is_leftovers"),
   ]);
-  for (const r of [presets, existing, links, spots, uses, cats]) if (r.error) throw r.error;
+  for (const r of [presets, existing, uses]) if (r.error) throw r.error;
   if ((presets.data ?? []).length === 0) return;
   const have = new Set((existing.data ?? []).map((m) => `${m.date}|${m.meal_time_id}`));
-  const blanks = new Set((cats.data ?? []).filter((c) => c.is_leftovers).map((c) => c.id));
-  const spotsOf = new Map<string, NonNullable<typeof spots.data>>();
-  for (const sp of spots.data ?? []) spotsOf.set(sp.menu_meal_id, [...(spotsOf.get(sp.menu_meal_id) ?? []), sp]);
-  const mealsOf = new Map<string, string[]>();
-  for (const l of links.data ?? []) if (spotsOf.has(l.menu_meal_id)) mealsOf.set(l.category_id, [...(mealsOf.get(l.category_id) ?? []), l.menu_meal_id]);
 
   // Each person's kind of day on each date (loaded a week at a time).
   const everyone: string[] = [];
@@ -86,47 +77,19 @@ export async function applyPresets(supabase: Supabase, householdId: string, date
   const rows = dates.flatMap((date) => {
     const on = blocksOn(uses.data ?? [], kinds.get(date) ?? {});
     return (presets.data ?? [])
-      .filter((p) => p.weekday === weekdayOf(date) && on.has(p.meal_time_id) && !have.has(`${date}|${p.meal_time_id}`))
-      .map((p) => {
-        const options = p.menu_meal_id ? (spotsOf.has(p.menu_meal_id) ? [p.menu_meal_id] : []) : p.category_id && !blanks.has(p.category_id) ? (mealsOf.get(p.category_id) ?? []) : [];
-        const only = options.length === 1 ? options[0] : null;
-        return {
-          row: {
-            household_id: householdId,
-            date,
-            meal_time_id: p.meal_time_id,
-            category_id: p.category_id,
-            menu_meal_id: only,
-            recipe_id: only ? (spotsOf.get(only)!.find((sp) => sp.recipe_id)?.recipe_id ?? null) : null,
-            from_preset: true,
-          },
-          eaters: storedEaters(on.get(p.meal_time_id) ?? [], everyone),
-        };
-      })
-      .filter(({ row }) => row.category_id || row.menu_meal_id);
+      .filter((p) => p.category_id && p.weekday === weekdayOf(date) && on.has(p.meal_time_id) && !have.has(`${date}|${p.meal_time_id}`))
+      .map((p) => ({
+        row: { household_id: householdId, date, meal_time_id: p.meal_time_id, category_id: p.category_id, from_preset: true },
+        eaters: storedEaters(on.get(p.meal_time_id) ?? [], everyone),
+      }));
   });
   if (rows.length === 0) return;
   const { data, error } = await supabase
     .from("meals")
     .insert(rows.map((r) => r.row))
-    .select("id, menu_meal_id");
+    .select("id");
   if (error) throw error;
   const made = data ?? [];
-  const dishes = made.flatMap((m) =>
-    (m.menu_meal_id ? (spotsOf.get(m.menu_meal_id) ?? []) : []).map((sp, position) => ({
-      household_id: householdId,
-      meal_id: m.id,
-      position,
-      kind_id: sp.kind_id,
-      recipe_id: sp.recipe_id,
-      batches: sp.batches,
-      spot_position: sp.position,
-    })),
-  );
-  if (dishes.length) {
-    const { error: dishError } = await supabase.from("meal_dishes").insert(dishes);
-    if (dishError) throw dishError;
-  }
   // Inserted rows come back in order, so each meal lines up with who it's for.
   const people = made.flatMap((m, i) => rows[i].eaters.map((member_id) => ({ household_id: householdId, meal_id: m.id, member_id })));
   if (people.length) {
@@ -135,7 +98,7 @@ export async function applyPresets(supabase: Supabase, householdId: string, date
   }
 }
 
-export type PresetRow = { household_id: string; weekday: number; meal_time_id: string; category_id: string | null; menu_meal_id: string | null };
+export type PresetRow = { household_id: string; weekday: number; meal_time_id: string; category_id: string | null };
 
 /**
  * Replaces every preset ("Tuesday dinner is Tacos"), and puts presets that
@@ -143,9 +106,8 @@ export type PresetRow = { household_id: string; weekday: number; meal_time_id: s
  * ones don't take meals off: those are changed in the weekly review.
  */
 export async function writePresets(supabase: Supabase, householdId: string, today: LocalDate, rows: PresetRow[]): Promise<string | null> {
-  const key = (p: { weekday: number; meal_time_id: string; category_id: string | null; menu_meal_id: string | null }) =>
-    `${p.weekday}|${p.meal_time_id}|${p.category_id ?? ""}|${p.menu_meal_id ?? ""}`;
-  const { data: before, error: readError } = await supabase.from("meal_presets").select("weekday, meal_time_id, category_id, menu_meal_id");
+  const key = (p: { weekday: number; meal_time_id: string; category_id: string | null }) => `${p.weekday}|${p.meal_time_id}|${p.category_id ?? ""}`;
+  const { data: before, error: readError } = await supabase.from("meal_presets").select("weekday, meal_time_id, category_id");
   if (readError) return readError.message;
   const had = new Set((before ?? []).map(key));
   const fresh = rows.filter((r) => !had.has(key(r)));

@@ -1,58 +1,40 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampBatches, dishesOfKind, hasOpenDish, lastPicksFrom, mainDish, mealsUnder, menuMealName, partLabel, spotSummary, spotsFrom, startDishes } from "./menu.ts";
+import { clampBatches, forAdding, mainDish, mainsUnder, oftenWith, pairCounts, partLabel } from "./menu.ts";
 
 const dishes = [
-  { id: "pork", name: "Pork chops", icon: "🥩", kind_ids: ["main"] },
-  { id: "mash", name: "Mashed potatoes", icon: "🥔", kind_ids: ["starch"] },
-  { id: "carrot", name: "Glazed carrots", icon: "🥕", kind_ids: ["veggie"] },
-  { id: "corn", name: "Corn", icon: "🌽", kind_ids: ["veggie"] },
-  { id: "chili", name: "Chili", icon: "🍲", kind_ids: ["main"], is_backup: true },
+  { id: "pork", name: "Pork chops", role: "main" as const, tags: ["meat"] },
+  { id: "chicken", name: "Roast chicken", role: "main" as const, tags: ["meat"] },
+  { id: "tacos", name: "Beef tacos", role: "main" as const, tags: ["tacos"] },
+  { id: "mash", name: "Mashed potatoes", role: "side" as const, tags: [] },
+  { id: "carrot", name: "Glazed carrots", role: "side" as const, tags: [] },
+  { id: "corn", name: "Corn", role: "side" as const, tags: [] },
+  { id: "chili", name: "Chili", role: "main" as const, tags: ["meat"], is_backup: true },
 ];
-const byId = new Map(dishes.map((d) => [d.id, d]));
-const porkChops = {
-  id: "m1",
-  name: null,
-  icon: null,
-  category_ids: ["meat"],
-  spots: [
-    { position: 0, kind_id: "main", recipe_id: "pork", batches: 1 },
-    { position: 1, kind_id: "starch", recipe_id: "mash", batches: 2 },
-    { position: 2, kind_id: "veggie", recipe_id: null, batches: 1 },
-  ],
-};
 
-test("a meal is called after its first dish unless it has a name", () => {
-  assert.equal(menuMealName(porkChops, byId), "Pork chops");
-  assert.equal(menuMealName({ ...porkChops, name: "Chop night" }, byId), "Chop night");
-  assert.equal(spotSummary(porkChops), "2 set, 1 to pick");
-  assert.equal(spotSummary({ ...porkChops, spots: porkChops.spots.slice(0, 1) }), "One dish");
+test("the picker shows mains under a tag, by name, never backups", () => {
+  assert.deepEqual(mainsUnder(dishes, "meat").map((d) => d.id), ["pork", "chicken"]);
+  assert.deepEqual(mainsUnder(dishes, null).map((d) => d.id), ["tacos", "pork", "chicken"]);
+  assert.deepEqual(mainsUnder(dishes, "pasta"), []);
 });
 
-test("open spots start on last time's pick", () => {
-  const picks = lastPicksFrom([
-    { menu_meal_id: "m1", spot_position: 2, recipe_id: "carrot" },
-    { menu_meal_id: "m1", spot_position: 2, recipe_id: "corn" },
-    { menu_meal_id: null, spot_position: 0, recipe_id: "corn" },
+test("sides picked with a main before come first", () => {
+  const pairs = pairCounts([
+    ["pork", "corn", "mash"],
+    ["pork", "corn"],
+    ["pork", "corn", "corn"],
+    ["chicken", "carrot"],
+    [],
   ]);
-  const start = startDishes(porkChops, picks);
-  assert.deepEqual(start, [
-    { kindId: "main", recipeId: "pork", batches: 1, spot: 0 },
-    { kindId: "starch", recipeId: "mash", batches: 2, spot: 1 },
-    { kindId: "veggie", recipeId: "carrot", batches: 1, spot: 2 },
-  ]);
-  assert.equal(startDishes(porkChops)[2].recipeId, null);
-  assert.equal(hasOpenDish(startDishes(porkChops)), true);
-  // A pick whose dish was removed isn't used.
-  assert.equal(startDishes(porkChops, picks, new Set(["pork", "mash"]))[2].recipeId, null);
-});
-
-test("picking lists only the right dishes", () => {
-  assert.deepEqual(dishesOfKind(dishes, "veggie").map((d) => d.id), ["carrot", "corn"]);
-  assert.deepEqual(dishesOfKind(dishes, "main").map((d) => d.id), ["pork"]);
-  assert.equal(dishesOfKind(dishes, null).length, 4);
-  assert.equal(mealsUnder([porkChops], "meat").length, 1);
-  assert.equal(mealsUnder([porkChops], "pasta").length, 0);
+  assert.deepEqual(pairs.pork, { corn: 3, mash: 1 });
+  assert.deepEqual(forAdding(dishes, "side", "pork", pairs).map((d) => d.id), ["corn", "mash", "carrot"]);
+  // With no main, or a main never planned, it's just by name.
+  assert.deepEqual(forAdding(dishes, "side", null, pairs).map((d) => d.id), ["corn", "carrot", "mash"]);
+  assert.deepEqual(forAdding(dishes, "side", "tacos", pairs).map((d) => d.id), ["corn", "carrot", "mash"]);
+  // Another main can go on top too.
+  assert.deepEqual(forAdding(dishes, "main", "pork", pairs).map((d) => d.id), ["tacos", "pork", "chicken"]);
+  assert.equal(oftenWith("pork", "corn", pairs), 3);
+  assert.equal(oftenWith(null, "corn", pairs), 0);
 });
 
 test("batches are whole numbers from 1 to 3", () => {
@@ -62,16 +44,8 @@ test("batches are whole numbers from 1 to 3", () => {
   assert.equal(clampBatches("x"), 1);
 });
 
-test("save as meal keeps the dishes and the open spots", () => {
-  const spots = spotsFrom([
-    { kindId: "main", recipeId: "pork", batches: 1, spot: 0 },
-    { kindId: "veggie", recipeId: null, batches: 1, spot: null },
-    { kindId: null, recipeId: null, batches: 1, spot: null },
-  ]);
-  assert.deepEqual(spots, [
-    { position: 0, kind_id: "main", recipe_id: "pork", batches: 1 },
-    { position: 1, kind_id: "veggie", recipe_id: null, batches: 1 },
-  ]);
-  assert.equal(mainDish([{ kindId: "x", recipeId: null, batches: 1, spot: 0 }, { kindId: "y", recipeId: "corn", batches: 1, spot: 1 }]), "corn");
+test("a meal is called after its first dish", () => {
+  assert.equal(mainDish([{ recipeId: "pork" }, { recipeId: "corn" }]), "pork");
+  assert.equal(mainDish([]), null);
   assert.equal(partLabel("Beef tacos", 2, "Tue"), "Beef tacos ×2 · Tue");
 });

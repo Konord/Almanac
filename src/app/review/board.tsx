@@ -86,7 +86,6 @@ export function ReviewBoard({
   const dayType = new Map(data.dayTypes.map((t) => [t.id, t]));
   const category = new Map(data.categories.map((c) => [c.id, c]));
   const dish = new Map(data.dishes.map((r) => [r.id, r]));
-  const menuMeal = new Map(data.menuMeals.map((m) => [m.id, m]));
   const open = data.columns.filter((c) => !c.past);
 
   /** Every kind of day by name, with each person's own version of it. */
@@ -157,19 +156,18 @@ export function ReviewBoard({
 
   /**
    * A meal tile shows one name (Connor, 2026-11-12): the main dish if one is
-   * picked ("Beef tacos"), else the kind of meal ("Tacos"), else the meal
+   * picked ("Beef tacos"), else the tag ("Tacos"), else the meal
    * block ("Lunch"). No sides or notes.
    */
   const mealLook = (m: DraftMeal, blockName: string) => {
-    const mm = m.menuMealId ? menuMeal.get(m.menuMealId) : undefined;
     const main = mainDish(m.dishes);
     const r = main ? dish.get(main) : undefined;
     const c = m.categoryId ? category.get(m.categoryId) : undefined;
     return {
-      title: r?.name ?? c?.name ?? mm?.name ?? m.name ?? blockName,
+      title: r?.name ?? c?.name ?? m.name ?? blockName,
       // Nothing picked yet: the tile stays dashed (Connor, 2026-11-12).
-      picked: Boolean(r || c || mm),
-      icon: r?.icon ?? c?.icon ?? mm?.icon ?? "🍽️",
+      picked: Boolean(r || c),
+      icon: r?.icon ?? c?.icon ?? "🍽️",
     };
   };
   const mealChanged = (id: string) => id in draft.meals;
@@ -258,7 +256,6 @@ export function ReviewBoard({
       date: col.date,
       mealTimeId: time.id,
       categoryId: null,
-      menuMealId: null,
       dishes: [],
       memberIds: storedEaters(eaters, data.members.map((m) => m.id)),
       name: "",
