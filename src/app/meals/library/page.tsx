@@ -79,7 +79,12 @@ async function Library({ searchParams }: { searchParams: PageProps<"/meals/libra
 
       <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[15rem_26rem_minmax(0,1fr)]">
         <section className={card}>
-          <h2 className={h2}>Show</h2>
+          <div className={`${h2} justify-between gap-2`}>
+            <h2>Show</h2>
+            <Link href={here({ tags: "1" })} scroll={false} className={secondaryActionClass}>
+              Edit tags
+            </Link>
+          </div>
           <ul className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {showPage.items.map((r) => (
               <li key={r.id}>
@@ -90,13 +95,7 @@ async function Library({ searchParams }: { searchParams: PageProps<"/meals/libra
               </li>
             ))}
           </ul>
-          <div className="flex shrink-0 items-center gap-2">
-            <Link href={here({ tags: "1" })} scroll={false} className={secondaryActionClass}>
-              Edit tags
-            </Link>
-            <div className="flex-1" />
-            <Pager page={showPage.page} pages={showPage.pages} href={(n) => here({ spage: n || null })} />
-          </div>
+          <Pager page={showPage.page} pages={showPage.pages} href={(n) => here({ spage: n || null })} />
         </section>
 
         <section className={card}>
@@ -288,7 +287,7 @@ async function RecipeCard({
       initialTab={DISH_TABS.find((t) => t === tab) ?? "recipe"}
       dishHref={here({ recipe: recipe.id })}
       batches={<BatchSwitch value={batches} href={(b) => here({ recipe: recipe.id, tab: "recipe", batches: b === 1 ? null : b })} />}
-      view={<RecipeView recipe={recipe} detail={detail} batches={batches} here={here} measures={measures} basics={basics} />}
+      view={<RecipeView recipe={recipe} detail={detail} batches={batches} here={here} measures={measures} />}
       removeTo={here({ recipe: null })}
     />
   );
@@ -308,17 +307,14 @@ function RecipeView({
   batches,
   here,
   measures,
-  basics,
 }: {
   recipe: Recipe;
   detail: Awaited<ReturnType<typeof loadRecipeDetail>>;
   batches: number;
   here: ReturnType<typeof linker>;
   measures: Measures;
-  basics: MealBasics;
 }) {
   const ingredients = detail.ingredients;
-  const tagNames = basics.categories.filter((c) => recipe.category_ids.includes(c.id)).map((c) => c.name);
   const shown = ingredients.slice(0, VIEW_INGREDIENTS);
   const label = "shrink-0 text-[1.15rem] font-bold tracking-[0.06em] text-ink-muted uppercase";
   return (
@@ -367,10 +363,6 @@ function RecipeView({
               + {detail.steps.length - VIEW_STEPS} more steps
             </Link>
           ) : null}
-          <p className="shrink-0 text-lg text-ink-muted">
-            {recipe.role === "side" ? "Side" : "Main"}
-            {tagNames.length ? ` · ${tagNames.slice(0, 3).join(", ")}${tagNames.length > 3 ? ` +${tagNames.length - 3}` : ""}` : ""}
-          </p>
         </section>
       </div>
       <AddWays here={here}>
