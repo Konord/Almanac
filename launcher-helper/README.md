@@ -99,6 +99,8 @@ Either way it needs:
      it tells the browser to treat just that one address as secure. Without
      it Actual shows "Fatal Error … SharedArrayBuffer". If Actual's address
      changes, change it here too (several addresses: separate them with commas).
+     `--test-type` hides the yellow "unsupported command-line flag" bar that
+     Chromium would otherwise show at the top of every web app.
    - `programs`: one entry for each program on this PC. The name before the
      colon (like `steam`) is what you pick in Almanac's Settings › Apps. The
      `command` is what you'd type in a terminal, split into words.
