@@ -6,6 +6,7 @@
  */
 
 import { EMOJI_DATA, EMOJI_GROUPS } from "./emoji-data.ts";
+import { IGNORED_WORDS, WORD_IDEAS } from "./emoji-ideas.ts";
 
 export { EMOJI_GROUPS };
 
@@ -162,28 +163,123 @@ function choiceFor(emoji: string): EmojiChoice | undefined {
   return BY_EMOJI.get(plain(emoji));
 }
 
+/** The picker's details for an emoji (name, tab), if we have its picture. */
+export const emojiChoice = choiceFor;
+
+/** A picture the household already gave something, and what that thing is called. */
+export type EmojiUse = { name: string; emoji: string };
+
 /**
- * A short list of pictures for a title: the one Almanac would guess first,
- * then any whose name or words appear in the title, then everyday ones.
- * Each comes with the reason it was suggested.
+ * The plain forms of a word, for matching ideas and past names:
+ * "swimming" → swimming, swimm, swim, swime; "lessons" → lessons, lesson.
  */
-export function suggestEmoji(title: string, limit = 6): (EmojiChoice & { why: string })[] {
+function wordForms(word: string): string[] {
+  const forms = [word];
+  if (word.length > 4 && word.endsWith("ing")) {
+    const stem = word.slice(0, -3);
+    forms.push(stem, `${stem}e`);
+    if (stem.length > 2 && stem.at(-1) === stem.at(-2)) forms.push(stem.slice(0, -1));
+  }
+  if (word.length > 4 && word.endsWith("ies")) forms.push(`${word.slice(0, -3)}y`);
+  if (word.length > 4 && word.endsWith("es")) forms.push(word.slice(0, -2));
+  if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss")) forms.push(word.slice(0, -1));
+  if (word.length > 4 && word.endsWith("ed")) forms.push(word.slice(0, -2), word.slice(0, -1));
+  return forms;
+}
+
+/** A name's words that could say what it is ("Ava's swim lessons" → swim, lessons), each in its plain forms. */
+export function ideaWords(text: string): string[][] {
+  const words = text
+    .toLowerCase()
+    .replace(/[’']s\b/g, "")
+    .match(/[a-z]+/g) ?? [];
+  return words.filter((w) => w.length > 1 && !IGNORED_WORDS.has(w)).map(wordForms);
+}
+
+const IDEAS = new Map(Object.entries(WORD_IDEAS).map(([word, emoji]) => [word, emoji]));
+const PHRASES = Object.keys(WORD_IDEAS).filter((w) => w.includes(" "));
+
+/**
+ * A short list of pictures for a title, best first, each with the reason:
+ * 1. what the household picked before for something with the same words
+ *    ("Swim lessons" → the swimmer you gave "Swim practice"),
+ * 2. the one Almanac would guess by itself,
+ * 3. our list of family-life ideas for each word (swim → swimmer, goggles, swimsuit),
+ * 4. pictures whose name or keywords match a word,
+ * 5. then everyday ones.
+ */
+export function suggestEmoji(title: string, limit = 6, history: EmojiUse[] = []): (EmojiChoice & { why: string })[] {
   const result: (EmojiChoice & { why: string })[] = [];
   const add = (choice: EmojiChoice | undefined, why: string) => {
     if (choice && !result.some((r) => r.emoji === choice.emoji) && result.length < limit) result.push({ ...choice, why });
   };
+  const words = ideaWords(title);
+  const lower = title.toLowerCase().trim();
+
+  // 1. Past picks for names that share words with this one (the same name first).
+  if (words.length > 0) {
+    const mine = new Set(words.flat());
+    const scored = history
+      .map((use, i) => {
+        const theirs = ideaWords(use.name);
+        const shared = theirs.filter((forms) => forms.some((f) => mine.has(f))).length;
+        const same = use.name.toLowerCase().trim() === lower;
+        return { use, score: same ? 100 : shared, i };
+      })
+      .filter((x) => x.score > 0 && x.use.name.trim())
+      .sort((a, b) => b.score - a.score || a.i - b.i);
+    for (const { use } of scored) add(choiceFor(use.emoji), `used for ${use.name.trim()}`);
+  }
+
+  // 2. Almanac's own guess (what "Let Almanac pick" would show).
   for (const [pattern, emoji] of GUESSES) {
     const match = pattern.exec(title);
     if (match) add(choiceFor(emoji), `"${match[0].toLowerCase()}"`);
   }
-  // Whole words of the title that name a picture ("dog", "cake").
-  const titleWords = title.toLowerCase().match(/[a-z']{3,}/g) ?? [];
-  for (const word of titleWords) {
-    const named = EMOJI_CHOICES.find((c) => c.name === word) ?? EMOJI_CHOICES.find((c) => c.name.split(" ").includes(word));
-    add(named ?? EMOJI_CHOICES.find((c) => c.words.includes(word)), `"${word}"`);
+
+  // 3. Ideas for phrases, then for each word, in the order they're written.
+  for (const phrase of PHRASES) {
+    if (lower.includes(phrase)) for (const emoji of IDEAS.get(phrase) ?? []) add(choiceFor(emoji), `"${phrase}"`);
   }
+  for (const forms of words) {
+    const key = forms.find((f) => IDEAS.has(f));
+    if (key) for (const emoji of IDEAS.get(key) ?? []) add(choiceFor(emoji), `"${forms[0]}"`);
+  }
+
+  // 4. Pictures named by a word ("dog", "cake"), then ones with it as a keyword.
+  for (const forms of words) {
+    if (forms[0].length < 3) continue;
+    const named =
+      EMOJI_CHOICES.find((c) => forms.includes(c.name)) ??
+      EMOJI_CHOICES.find((c) => c.name.split(" ").some((w) => forms.includes(w))) ??
+      EMOJI_CHOICES.find((c) => c.words.some((w) => forms.includes(w)));
+    add(named, `"${forms[0]}"`);
+  }
+
+  // 5. Fill up with everyday ones.
   for (const emoji of EVERYDAY) add(choiceFor(emoji), "everyday");
   return result;
+}
+
+/**
+ * The household's most used pictures: each thing that has a picture counts
+ * once, and each pick on this screen (`recent`, newest first) counts twice,
+ * so a new favourite shows up straight away. Ties: the most recent first.
+ */
+export function usedMost(history: EmojiUse[], recent: string[] = [], limit = 21): string[] {
+  const counts = new Map<string, { n: number; order: number }>();
+  const bump = (emoji: string, by: number, order: number) => {
+    const choice = choiceFor(emoji);
+    if (!choice) return;
+    const had = counts.get(choice.emoji);
+    counts.set(choice.emoji, { n: (had?.n ?? 0) + by, order: Math.min(had?.order ?? order, order) });
+  };
+  recent.forEach((emoji, i) => bump(emoji, 2, i));
+  history.forEach((use, i) => bump(use.emoji, 1, recent.length + i));
+  return [...counts.entries()]
+    .sort((a, b) => b[1].n - a[1].n || a[1].order - b[1].order)
+    .slice(0, limit)
+    .map(([emoji]) => emoji);
 }
 
 /**

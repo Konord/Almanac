@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emojiImage, emojiPage, eventEmoji, searchEmoji, suggestEmoji } from "./emoji.ts";
+import { emojiImage, emojiPage, eventEmoji, ideaWords, searchEmoji, suggestEmoji, usedMost } from "./emoji.ts";
+import { WORD_IDEAS } from "./emoji-ideas.ts";
 
 test("emoji with and without the emoji marker find the same picture", () => {
   assert.equal(emojiImage("🛏️"), "/emoji/bed.png");
@@ -73,4 +74,53 @@ test("browsing a tab goes page by page", () => {
   assert.equal(first.choices[0].emoji, "😀");
   assert.ok(first.pages > 1);
   assert.equal(emojiPage(0, 999, 30).choices.length > 0, true);
+});
+
+test("every idea is a picture we have", () => {
+  for (const [word, emoji] of Object.entries(WORD_IDEAS)) {
+    for (const e of emoji) assert.ok(emojiImage(e), `no picture for ${e} (idea for "${word}")`);
+  }
+});
+
+test("idea words drop little words and possessives and know plurals and -ing", () => {
+  const words = ideaWords("Ava's swimming lessons at the pool");
+  assert.deepEqual(words.map((w) => w[0]), ["ava", "swimming", "lessons", "pool"]);
+  assert.ok(words[1].includes("swim"));
+  assert.ok(words[2].includes("lesson"));
+});
+
+test("suggests several ideas for each word, not just one", () => {
+  const s = suggestEmoji("Swim lessons", 14).map((c) => c.emoji);
+  for (const e of ["🏊", "🥽", "🩱"]) assert.ok(s.includes(e), `missing ${e}`);
+  const school = suggestEmoji("PA day", 14).map((c) => c.emoji);
+  assert.ok(school.includes("🏫"));
+  const ballet = suggestEmoji("Sam's ballet recital", 14).map((c) => c.emoji);
+  assert.ok(ballet.includes("🩰") && ballet.includes("🎹"));
+});
+
+test("what the household picked before for the same words comes first", () => {
+  const history = [
+    { name: "Vacuum", emoji: "🧹" },
+    { name: "Swim practice", emoji: "🐬" },
+    { name: "Swim lessons", emoji: "🌊" },
+  ];
+  const s = suggestEmoji("Swim lessons", 14, history);
+  assert.equal(s[0].emoji, "🌊");
+  assert.equal(s[0].why, "used for Swim lessons");
+  assert.equal(s[1].emoji, "🐬");
+  assert.ok(!s.some((c) => c.why === "used for Vacuum"));
+});
+
+test("used most counts things, picks here count double, ties go to the newest", () => {
+  const history = [
+    { name: "Hockey", emoji: "🏒" },
+    { name: "Hockey game", emoji: "🏒" },
+    { name: "Dentist", emoji: "🦷" },
+    { name: "Laundry", emoji: "🧺" },
+    { name: "Nothing", emoji: "not an emoji" },
+  ];
+  assert.deepEqual(usedMost(history), ["🏒", "🦷", "🧺"]);
+  assert.deepEqual(usedMost(history, ["🍕"]), ["🍕", "🏒", "🦷", "🧺"]);
+  assert.deepEqual(usedMost(history, [], 2), ["🏒", "🦷"]);
+  assert.deepEqual(usedMost([{ name: "Bed", emoji: "🛏️" }], ["🛏"]), ["🛏"]);
 });
