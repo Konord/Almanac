@@ -3,7 +3,6 @@ import { MapPin } from "@phosphor-icons/react/dist/ssr";
 import { Emoji } from "@/components/ui";
 import { EVERYONE_COLOUR, hand, soft, strong } from "@/lib/colours";
 import { SoonBadge } from "./fit";
-import { NowThrough } from "./now-through";
 
 /*
  * The pieces of the Glance agenda panel (docs/glance/SPEC.md, "Finalized
@@ -36,8 +35,6 @@ export type AgendaEvent = {
   past: boolean;
   /** How long it lasts; null for a moment. Sets the card's height. */
   minutes: number | null;
-  /** Happening now: the Now line crosses this card. */
-  now: { startsAt: string; endsAt: string; locale: string; timeZone: string } | null;
   /** The next thing coming up: it gets "IN 20 MIN" while that's 30 minutes away or less. */
   soon: { startsAt: string; minutes: number | null } | null;
 };
@@ -62,11 +59,11 @@ export function EventCard({ event }: { event: AgendaEvent }) {
       data-card
       {...(event.past ? { "data-past": "" } : {})}
       aria-label={`Edit event: ${event.title}`}
-      className="relative grid min-h-24 shrink-0 grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 rounded-[var(--radius-card)] py-[0.9rem] pr-5 pl-7"
+      // The card clips its colour bar to its rounded corners, so the bar follows the curve at any height.
+      className="relative grid min-h-24 shrink-0 overflow-hidden grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 rounded-[var(--radius-card)] py-[0.9rem] pr-5 pl-7"
       style={{ background: tint, minHeight: cardHeight(event.minutes) }}
     >
-      {event.now ? <NowThrough {...event.now} /> : null}
-      <span aria-hidden className={`absolute inset-y-0 left-0 w-2 rounded-l-[var(--radius-card)] ${event.past ? "opacity-40" : ""}`} style={{ background: bar }} />
+      <span aria-hidden className={`absolute inset-y-0 left-0 w-2 ${event.past ? "opacity-40" : ""}`} style={{ background: bar }} />
       <span className={`tabular text-[1.75rem] leading-[1.05] ${event.past ? "font-bold text-ink-muted" : "font-extrabold text-ink"}`}>
         {event.soon ? <SoonBadge startsAt={event.soon.startsAt} initial={event.soon.minutes} /> : null}
         {event.start}
