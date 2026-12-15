@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { FitList } from "@/components/fit-list";
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr";
-import { ActionLink, AppFrame, Button, Card, Emoji, Input, Notice, ScreenHeader, Select, SoftLink, firstParam, LoadingOutline } from "@/components/ui";
+import { FloatingNotice } from "@/components/floating-notice";
+import { ActionLink, AppFrame, Button, Card, Chips, Emoji, Input, ScreenHeader, SoftLink, firstParam, LoadingOutline } from "@/components/ui";
 import { Sheet } from "@/components/sheet";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { DayField, TimeField } from "@/components/touch-pickers";
@@ -12,11 +13,13 @@ import { localDateOf, type LocalDate } from "@/lib/time";
 import { onItsList } from "@/lib/todos";
 import { panelBoxes } from "@/lib/panel-boxes";
 import { CHORE_TAGS } from "@/lib/chore-days";
-import { addList, addTodo, clearDone, removeList, removeTodo, showListOnScreen, updateList, updateTodo } from "../chores/actions";
+import { addList, clearDone, removeList, removeTodo, showListOnScreen, updateList, updateTodo } from "../chores/actions";
 import { loadTodos, type ChoreMember } from "../chores/data";
 import { choreSchedule } from "../chores/plan";
 import { TodoFields } from "../chores/forms";
 import { TodoRow } from "../chores/rows";
+import { ListAddForm } from "./add-form";
+import { strong } from "@/lib/colours";
 import { syncEventAndChoreHeadsUps } from "../heads-ups/sync";
 import { loadGroceries } from "../groceries/data";
 import { GroceryView } from "../groceries/view";
@@ -81,8 +84,8 @@ async function Lists({ searchParams }: { searchParams: PageProps<"/lists">["sear
     <>
       <ScreenHeader title="Lists" action={<ActionLink href={here("&newList=1")}>New list</ActionLink>} />
 
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {message ? <Notice tone="success">{message}</Notice> : null}
+      {/* Floating, so the lists don't shrink and re-page (Connor, 2026-12-15). Adding a to-do shows no message. */}
+      {error ? <FloatingNotice key={error} tone="error">{error}</FloatingNotice> : message ? <FloatingNotice key={message} tone="success">{message}</FloatingNotice> : null}
 
       {/* Master–detail (Glance mock): the lists on the left, the one picked in the middle. */}
       <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[22rem_minmax(0,1fr)]">
@@ -144,9 +147,7 @@ async function Lists({ searchParams }: { searchParams: PageProps<"/lists">["sear
                 <>
                   {list.is_chores ? (
                     // The Chores list: just the words and tags; the chore planner picks the day.
-                    <form action={addTodo} className="mb-2 flex shrink-0 flex-col gap-2">
-                      <input type="hidden" name="listId" value={list.id} />
-                      <input type="hidden" name="returnTo" value={returnTo} />
+                    <ListAddForm key={list.id} listId={list.id} className="mb-2 flex shrink-0 flex-col gap-2">
                       <div className="flex items-center gap-[0.6rem]">
                         <Input name="title" required maxLength={120} aria-label="New chore" placeholder="Add a chore" className="max-w-[36rem] min-w-0 flex-1 font-hand text-[1.5rem]!" />
                         <Button>
@@ -165,32 +166,45 @@ async function Lists({ searchParams }: { searchParams: PageProps<"/lists">["sear
                           </label>
                         ))}
                       </div>
-                    </form>
+                    </ListAddForm>
                   ) : (
                     // Other lists: the words, Done by / On a day, a time (shows on the calendar), and who.
-                    <form action={addTodo} className="mb-2 flex shrink-0 flex-wrap items-center gap-[0.6rem]">
-                      <input type="hidden" name="listId" value={list.id} />
-                      <input type="hidden" name="returnTo" value={returnTo} />
+                    // Adds in place: the day, time and who stay picked for the next one (Connor, 2026-12-15).
+                    <ListAddForm key={list.id} listId={list.id} className="mb-2 flex shrink-0 flex-wrap items-center gap-[0.6rem]">
                       <Input name="title" required maxLength={120} aria-label="New to-do" placeholder="Add something" className="min-w-56 flex-[3] font-hand text-[1.5rem]!" />
-                      <Select name="dateKind" aria-label="What the day means" defaultValue="due" className="min-w-36 flex-1">
-                        <option value="due">Done by</option>
-                        <option value="start">On</option>
-                      </Select>
+                      <Chips
+                        name="dateKind"
+                        label="What the day means"
+                        hideLabel
+                        defaultValue="due"
+                        options={[
+                          { value: "due", label: "Done by" },
+                          { value: "start", label: "On" },
+                        ]}
+                      />
                       <DayField name="dueDate" allowEmpty emptyText="Any day" aria-label="Day (optional)" className="min-w-44 flex-1" />
                       <TimeField name="atTime" step={5} allowEmpty emptyText="Any time" aria-label="Time (optional)" className="min-w-40 flex-1" />
-                      <Select name="assigneeId" aria-label="For someone (optional)" defaultValue="" className="min-w-36 flex-1">
-                        <option value="">Anyone</option>
-                        {members.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </Select>
                       <Button>
                         <Plus size="1.25rem" weight="bold" aria-hidden />
                         Add
                       </Button>
-                    </form>
+                      {/* Who: tap chips, not a dropdown (Connor, 2026-12-15). */}
+                      <Chips
+                        name="assigneeId"
+                        label="For someone (optional)"
+                        hideLabel
+                        defaultValue=""
+                        className="basis-full"
+                        options={[
+                          { value: "", label: "Anyone" },
+                          ...members.map((m) => ({
+                            value: m.id,
+                            label: m.name,
+                            leading: <span aria-hidden className="size-4 rounded-full" style={{ background: strong(m.colour) }} />,
+                          })),
+                        ]}
+                      />
+                    </ListAddForm>
                   )}
                   <div className="flex flex-col lg:min-h-0 lg:flex-1">
                     {showingDone ? (

@@ -1,7 +1,7 @@
 "use client";
 
 import { Pager } from "@/components/pager";
-import { useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useFitRows } from "@/components/use-fit-rows";
 import { Plus, Trash, X } from "@phosphor-icons/react";
 import { helperText, spotHelpers, type Helper } from "@/lib/meal-helpers";
@@ -39,6 +39,27 @@ export function IngredientsEditor({ rows, setRows }: { rows: IngredientDraft[]; 
     setRows((r) => [...r, BLANK_INGREDIENT]);
     setPage(Math.floor(rows.length / perPage));
   };
+  // Enter in a row goes to the next row's Amount, making a new row after the last (usability audit, 2026-12-15).
+  const [focusRow, setFocusRow] = useState<number | null>(null);
+  const listBox = useRef<HTMLDivElement | null>(null);
+  const next = (i: number) => {
+    if (i + 1 >= rows.length) setRows((r) => [...r, BLANK_INGREDIENT]);
+    setPage(Math.floor((i + 1) / perPage));
+    setFocusRow(i + 1);
+  };
+  useEffect(() => {
+    if (focusRow === null) return;
+    const box = listBox.current?.querySelector<HTMLInputElement>(`[data-row="${focusRow}"] input`);
+    if (box) {
+      box.focus();
+      setFocusRow(null);
+    }
+  }, [focusRow, rows, page]);
+  const onEnter = (i: number) => (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    next(i);
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -50,15 +71,21 @@ export function IngredientsEditor({ rows, setRows }: { rows: IngredientDraft[]; 
         <span>Put away if swapped</span>
         <span />
       </div>
-      <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+      <div
+        ref={(el) => {
+          listRef(el);
+          listBox.current = el;
+        }}
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden"
+      >
         {rows.slice(from, from + perPage).map((row, k) => {
           const i = from + k;
           return (
-            <div key={i} className="grid grid-cols-[7rem_8rem_minmax(0,1fr)_minmax(0,0.8fr)_10rem_3.5rem] items-center gap-2">
-              <input aria-label="Amount" className={cell} value={row.amount} inputMode="decimal" onChange={(e) => change(i, { amount: e.target.value })} />
-              <input aria-label="Unit" className={cell} value={row.unit} maxLength={20} onChange={(e) => change(i, { unit: e.target.value })} />
-              <input aria-label="Ingredient" className={cell} value={row.name} maxLength={60} onChange={(e) => change(i, { name: e.target.value })} />
-              <input aria-label="Note" className={cell} value={row.note} maxLength={80} onChange={(e) => change(i, { note: e.target.value })} />
+            <div key={i} data-row={i} className="grid grid-cols-[7rem_8rem_minmax(0,1fr)_minmax(0,0.8fr)_10rem_3.5rem] items-center gap-2">
+              <input aria-label="Amount" className={cell} value={row.amount} inputMode="decimal" enterKeyHint="next" onKeyDown={onEnter(i)} onChange={(e) => change(i, { amount: e.target.value })} />
+              <input aria-label="Unit" className={cell} value={row.unit} maxLength={20} enterKeyHint="next" onKeyDown={onEnter(i)} onChange={(e) => change(i, { unit: e.target.value })} />
+              <input aria-label="Ingredient" className={cell} value={row.name} maxLength={60} enterKeyHint="next" onKeyDown={onEnter(i)} onChange={(e) => change(i, { name: e.target.value })} />
+              <input aria-label="Note" className={cell} value={row.note} maxLength={80} enterKeyHint="next" onKeyDown={onEnter(i)} onChange={(e) => change(i, { note: e.target.value })} />
               <button
                 type="button"
                 aria-pressed={row.putAway}
@@ -113,16 +140,32 @@ export function StepsEditor({
   const from = p * STEP_PAGE;
 
   const change = (i: number, patch: Partial<EditingStep>) => setSteps((s) => s.map((step, j) => (j === i ? { ...step, ...patch } : step)));
+  // Enter goes to the next step, making a new one after the last; Shift+Enter is a new line (usability audit, 2026-12-15).
+  const listRef = useRef<HTMLOListElement>(null);
+  const [focusStep, setFocusStep] = useState<number | null>(null);
+  useEffect(() => {
+    if (focusStep === null) return;
+    const box = listRef.current?.querySelector<HTMLTextAreaElement>(`[data-step="${focusStep}"] textarea`);
+    if (box) {
+      box.focus();
+      setFocusStep(null);
+    }
+  }, [focusStep, steps, page]);
+  const nextStep = (i: number) => {
+    if (i + 1 >= steps.length) setSteps((s) => [...s, { text: "", helpers: [], dismissed: [] }]);
+    setPage(Math.floor((i + 1) / STEP_PAGE));
+    setFocusStep(i + 1);
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <ol className="flex min-h-0 flex-1 flex-col gap-3">
+      <ol ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3">
         {steps.slice(from, from + STEP_PAGE).map((step, k) => {
           const i = from + k;
           const kept = new Set(step.helpers.map(keyOf));
           const suggested = spotHelpers(step.text, temperatureUnit).filter((h) => !kept.has(keyOf(h)) && !step.dismissed.includes(keyOf(h)));
           return (
-            <li key={i} className="flex min-h-0 flex-1 gap-3 rounded-2xl bg-rail p-3">
+            <li key={i} data-step={i} className="flex min-h-0 flex-1 gap-3 rounded-2xl bg-rail p-3">
               <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-board text-xl font-extrabold text-ink">{i + 1}</span>
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <textarea
@@ -130,6 +173,12 @@ export function StepsEditor({
                   value={step.text}
                   maxLength={400}
                   rows={2}
+                  enterKeyHint="next"
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || e.shiftKey) return;
+                    e.preventDefault();
+                    nextStep(i);
+                  }}
                   onChange={(e) => change(i, { text: e.target.value })}
                   className="min-h-0 flex-1 resize-none rounded-[var(--radius)] border-2 border-frame bg-board p-3 text-lg text-ink outline-none focus:border-accent"
                 />

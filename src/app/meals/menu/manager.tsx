@@ -78,7 +78,13 @@ export function MenuManager({
   const [selected, setSelected] = useState<string | null>(startMeal);
   // Start on the page that shows the picked kind ("Every meal" is first).
   const [kindPage, setKindPage] = useState(() => Math.floor((categories.findIndex((c) => c.id === category) + 1) / KINDS_PER_PAGE));
-  const [mealPage, setMealPage] = useState(0);
+  // Start on the page that shows the open meal, so it's still in view after a Save (usability audit, 2026-12-15).
+  const [mealPage, setMealPage] = useState(() => {
+    const kind = category ?? categories[0]?.id ?? ALL;
+    const list = kind === ALL ? initial : kind === NONE ? initial.filter((m) => m.categoryIds.length === 0) : initial.filter((m) => m.categoryIds.includes(kind));
+    const at = list.findIndex((m) => m.id === startMeal);
+    return at < 0 ? 0 : Math.floor(at / MEALS_PER_PAGE);
+  });
   const kindsPerPage = KINDS_PER_PAGE;
   const mealsPerPage = MEALS_PER_PAGE;
   const [saving, setSaving] = useState(false);

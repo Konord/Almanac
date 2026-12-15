@@ -171,6 +171,8 @@ function EditEventPanel({
   return (
     <>
       <form id="edit-event" action={updateEvent} className="group flex min-h-0 flex-col">
+        {/* Enter in a field presses the form's first button: this hidden one, so Enter always saves the event (not a template or a heads-up button). */}
+        <button type="submit" hidden tabIndex={-1} aria-hidden />
         <input type="hidden" name="id" value={event.id} />
         {back}
         <EventCardFields
@@ -203,11 +205,14 @@ function EditEventPanel({
           {back}
           <Button variant="danger">{event.recurrence_rule ? "Remove every date" : "Remove"}</Button>
         </form>
+        {/* Save comes first in the page so Enter in a field saves (the browser presses the form's first button); order-last keeps it on the right. */}
+        <Button form="edit-event" className="order-last">
+          Save
+        </Button>
         <Button form="edit-event" formAction={saveEventAsTemplate} variant="secondary" className="ml-auto">
           Save as template
         </Button>
         <CloseLink href={closeHref} />
-        <Button form="edit-event">Save</Button>
       </div>
     </>
   );

@@ -3,6 +3,7 @@ import { Check, MapPin } from "@phosphor-icons/react/dist/ssr";
 import { Emoji } from "@/components/ui";
 import { EVERYONE_COLOUR, hand, soft, strong } from "@/lib/colours";
 import { SoonBadge } from "./fit";
+import { NowThrough } from "./now-through";
 
 /*
  * The pieces of the Glance agenda panel (docs/glance/SPEC.md, "Finalized
@@ -33,9 +34,24 @@ export type AgendaEvent = {
   colours: string[];
   href: string;
   past: boolean;
+  /** How long it lasts; null for a moment. Sets the card's height. */
+  minutes: number | null;
+  /** Happening now: the Now line crosses this card. */
+  now: { startsAt: string; endsAt: string; locale: string; timeZone: string } | null;
   /** The next thing coming up: it gets "IN 20 MIN" while that's 30 minutes away or less. */
   soon: { startsAt: string; minutes: number | null } | null;
 };
+
+/**
+ * How tall an event card is (Connor, 2026-12-15): not to scale, but longer
+ * events are bigger. Half an hour or less is the usual 6rem; it grows to
+ * 13rem at two hours and stops there.
+ */
+function cardHeight(minutes: number | null): string | undefined {
+  if (minutes === null || minutes <= 30) return undefined;
+  const share = Math.min(1, (minutes - 30) / 90);
+  return `${(6 + share * 7).toFixed(2)}rem`;
+}
 
 /** A timed event at the original Glance A size: time column, picture, handwritten title. */
 export function EventCard({ event }: { event: AgendaEvent }) {
@@ -46,10 +62,11 @@ export function EventCard({ event }: { event: AgendaEvent }) {
       data-card
       {...(event.past ? { "data-past": "" } : {})}
       aria-label={`Edit event: ${event.title}`}
-      className="relative grid min-h-24 shrink-0 grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 overflow-hidden rounded-[var(--radius-card)] py-[0.9rem] pr-5 pl-7"
-      style={{ background: tint }}
+      className="relative grid min-h-24 shrink-0 grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 rounded-[var(--radius-card)] py-[0.9rem] pr-5 pl-7"
+      style={{ background: tint, minHeight: cardHeight(event.minutes) }}
     >
-      <span aria-hidden className={`absolute inset-y-0 left-0 w-2 ${event.past ? "opacity-40" : ""}`} style={{ background: bar }} />
+      {event.now ? <NowThrough {...event.now} /> : null}
+      <span aria-hidden className={`absolute inset-y-0 left-0 w-2 rounded-l-[var(--radius-card)] ${event.past ? "opacity-40" : ""}`} style={{ background: bar }} />
       <span className={`tabular text-[1.75rem] leading-[1.05] ${event.past ? "font-bold text-ink-muted" : "font-extrabold text-ink"}`}>
         {event.soon ? <SoonBadge startsAt={event.soon.startsAt} initial={event.soon.minutes} /> : null}
         {event.start}
@@ -124,7 +141,8 @@ export type AgendaMeal = {
   start: string;
   /** The cook's colour, for the title's ink; null: nobody picked. */
   colour: string | null;
-  href: string;
+  /** Null: Leftovers, a placeholder with no dishes, so nothing to open. */
+  href: string | null;
   past: boolean;
 };
 
@@ -134,14 +152,9 @@ export type AgendaMeal = {
  * meal blocks; tapping it opens cooking.
  */
 export function MealCard({ meal }: { meal: AgendaMeal }) {
-  return (
-    <Link
-      href={meal.href}
-      data-card
-      {...(meal.past ? { "data-past": "" } : {})}
-      aria-label={`${meal.label}: ${meal.title}. Open cooking`}
-      className="grid min-h-[4.25rem] shrink-0 grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 rounded-[var(--radius-card)] bg-meal py-[0.4rem] pr-5 pl-7 text-meal-ink"
-    >
+  const className = "grid min-h-[4.25rem] shrink-0 grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 rounded-[var(--radius-card)] bg-meal py-[0.4rem] pr-5 pl-7 text-meal-ink";
+  const inside = (
+    <>
       <span className={`tabular text-[1.25rem] font-extrabold ${meal.past ? "opacity-70" : ""}`}>{meal.start}</span>
       <Emoji emoji={meal.emoji} className={`size-10 justify-self-center ${meal.past ? "opacity-65" : ""}`} />
       <span className="flex min-w-0 items-baseline gap-3">
@@ -150,6 +163,17 @@ export function MealCard({ meal }: { meal: AgendaMeal }) {
           {meal.title}
         </span>
       </span>
+    </>
+  );
+  if (!meal.href)
+    return (
+      <div data-card {...(meal.past ? { "data-past": "" } : {})} aria-label={`${meal.label}: ${meal.title}`} className={className}>
+        {inside}
+      </div>
+    );
+  return (
+    <Link href={meal.href} data-card {...(meal.past ? { "data-past": "" } : {})} aria-label={`${meal.label}: ${meal.title}. Open cooking`} className={className}>
+      {inside}
     </Link>
   );
 }

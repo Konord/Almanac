@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { CaretLeft, CaretRight, Plus } from "@phosphor-icons/react/dist/ssr";
-import { AppFrame, HolidayColoursHere, IconLink, Notice, ScreenHeader, ActionLink, Segmented, firstParam, LoadingOutline } from "@/components/ui";
+import { FloatingNotice } from "@/components/floating-notice";
+import { AppFrame, HolidayColoursHere, IconLink, ScreenHeader, ActionLink, Segmented, firstParam, LoadingOutline } from "@/components/ui";
 import { holidayHero } from "@/lib/holiday-theme";
 import { specialLabel } from "@/lib/holidays";
 import { RememberDisplay } from "@/components/remember-display";
@@ -105,7 +106,6 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   const hero = holidayHero(todaySpecials, household.settings.holidayThemes);
 
   const error = firstParam(params.error);
-  const message = firstParam(params.message);
   const { pending, templateHref } = readAdding(params, household.settings, members, templates, "/");
   const addReturn = isToday ? "" : `date=${day}`;
   const openRoutine = firstParam(params.routine) ?? "";
@@ -166,6 +166,12 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
     | { kind: "event"; startMin: number; past: boolean; event: AgendaEvent }
     | { kind: "routine"; startMin: number; past: boolean; routine: AgendaRoutine }
     | { kind: "meal"; startMin: number; past: boolean; meal: AgendaMeal };
+  // The event happening now (the earliest-started one): the Now line crosses it instead of sitting between cards (Connor, 2026-12-15).
+  const current = isToday
+    ? timed
+        .filter((e) => !isPointEvent(e) && new Date(e.starts_at).getTime() <= now.getTime() && new Date(e.ends_at).getTime() > now.getTime())
+        .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0]
+    : undefined;
   const cards: Card[] = [
     ...timed.map((e): Card => {
       const startMin = startOf(e);
@@ -187,14 +193,16 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
           colours: coloursOf(e.member_ids),
           href: editLink(e),
           past,
+          // Longer events get taller cards (Connor, 2026-12-15).
+          minutes: point ? null : Math.max(0, endOf(e) - startMin),
+          now: current && e.id === current.id ? { startsAt: e.starts_at, endsAt: e.ends_at, locale, timeZone } : null,
           soon: nextEvent && e.id === nextEvent.id ? { startsAt: e.starts_at, minutes: minutesAway > 0 && minutesAway <= 30 ? minutesAway : null } : null,
         },
       };
     }),
     ...[...grouped.values()].map((r): Card => ({ kind: "routine", startMin: r.startMin, past: r.past, routine: r })),
-    // The day's meals at their eating time (leftover blanks have nothing to show).
+    // The day's meals at their eating time. Leftovers shows as a plain card with nothing to open (Connor, 2026-12-15).
     ...placedMeals
-      .filter((m) => !m.blank)
       .map((m): Card => {
         const past = isToday && (m.cooked || m.eatEnd <= nowMin);
         return {
@@ -208,7 +216,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
             emoji: m.icon,
             start: shortClockTime(zonedToUtc(day, hhmm(m.eatStart), timeZone), locale, timeZone),
             colour: m.cookId ? (colourOf.get(m.cookId) ?? null) : null,
-            href: cookHref(m),
+            href: m.blank ? null : cookHref(m),
             past,
           },
         };
@@ -307,15 +315,16 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
         }
       />
 
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {message ? <Notice tone="success">{message}</Notice> : null}
+      {/* Errors float over the screen; adds and ticks show no message, the row itself is the sign (Connor, 2026-12-15). */}
+      {error ? <FloatingNotice key={error} tone="error">{error}</FloatingNotice> : null}
 
       <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_36rem]">
         <AgendaFit className="flex min-h-[30rem] min-w-0 flex-col gap-4 overflow-hidden rounded-[var(--radius-card)] bg-board px-[1.4rem] py-5 shadow-raised lg:min-h-0">
           <AllDayStrip chips={chips} />
-          <section data-cards aria-label="Today" className="flex min-h-0 shrink-0 flex-col gap-4">
+          {/* The cards may scroll by touch when the day is full, with no scrollbar (Connor, 2026-12-15, like the Week hours). */}
+          <section data-cards aria-label="Today" className="flex min-h-0 shrink-0 touch-pan-y flex-col gap-4 overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {finished.map(drawCard)}
-            {isToday ? (
+            {isToday && !current ? (
               <div className="tabular flex shrink-0 items-center gap-3 py-[0.1rem] text-[1.25rem] leading-[1.25] font-extrabold text-now">
                 <NowLabel locale={locale} timeZone={timeZone} initial={nowText(locale, timeZone, now)} />
                 <span aria-hidden className="h-[0.2rem] min-w-8 flex-1 rounded-full bg-now" />
