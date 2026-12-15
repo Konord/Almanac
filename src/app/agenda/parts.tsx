@@ -124,7 +124,8 @@ export type AgendaMeal = {
   start: string;
   /** The cook's colour, for the title's ink; null: nobody picked. */
   colour: string | null;
-  href: string;
+  /** Null: Leftovers, a placeholder with no dishes, so nothing to open. */
+  href: string | null;
   past: boolean;
 };
 
@@ -134,14 +135,9 @@ export type AgendaMeal = {
  * meal blocks; tapping it opens cooking.
  */
 export function MealCard({ meal }: { meal: AgendaMeal }) {
-  return (
-    <Link
-      href={meal.href}
-      data-card
-      {...(meal.past ? { "data-past": "" } : {})}
-      aria-label={`${meal.label}: ${meal.title}. Open cooking`}
-      className="grid min-h-[4.25rem] shrink-0 grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 rounded-[var(--radius-card)] bg-meal py-[0.4rem] pr-5 pl-7 text-meal-ink"
-    >
+  const className = "grid min-h-[4.25rem] shrink-0 grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 rounded-[var(--radius-card)] bg-meal py-[0.4rem] pr-5 pl-7 text-meal-ink";
+  const inside = (
+    <>
       <span className={`tabular text-[1.25rem] font-extrabold ${meal.past ? "opacity-70" : ""}`}>{meal.start}</span>
       <Emoji emoji={meal.emoji} className={`size-10 justify-self-center ${meal.past ? "opacity-65" : ""}`} />
       <span className="flex min-w-0 items-baseline gap-3">
@@ -150,6 +146,17 @@ export function MealCard({ meal }: { meal: AgendaMeal }) {
           {meal.title}
         </span>
       </span>
+    </>
+  );
+  if (!meal.href)
+    return (
+      <div data-card {...(meal.past ? { "data-past": "" } : {})} aria-label={`${meal.label}: ${meal.title}`} className={className}>
+        {inside}
+      </div>
+    );
+  return (
+    <Link href={meal.href} data-card {...(meal.past ? { "data-past": "" } : {})} aria-label={`${meal.label}: ${meal.title}. Open cooking`} className={className}>
+      {inside}
     </Link>
   );
 }

@@ -192,9 +192,8 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
       };
     }),
     ...[...grouped.values()].map((r): Card => ({ kind: "routine", startMin: r.startMin, past: r.past, routine: r })),
-    // The day's meals at their eating time (leftover blanks have nothing to show).
+    // The day's meals at their eating time. Leftovers shows as a plain card with nothing to open (Connor, 2026-12-15).
     ...placedMeals
-      .filter((m) => !m.blank)
       .map((m): Card => {
         const past = isToday && (m.cooked || m.eatEnd <= nowMin);
         return {
@@ -208,7 +207,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
             emoji: m.icon,
             start: shortClockTime(zonedToUtc(day, hhmm(m.eatStart), timeZone), locale, timeZone),
             colour: m.cookId ? (colourOf.get(m.cookId) ?? null) : null,
-            href: cookHref(m),
+            href: m.blank ? null : cookHref(m),
             past,
           },
         };

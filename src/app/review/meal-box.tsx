@@ -45,7 +45,8 @@ const ALL = "all";
 const KINDS_PER_PAGE = 11;
 /** Meal tiles per page: 6 across, 2 down (the last page keeps a spot for Custom meal). */
 const MEALS_PER_PAGE = 11;
-const CHIPS_PER_PAGE = 8;
+/** Kinds of meal per page of chips; Leftovers sits beside them on every page. */
+const CHIPS_PER_PAGE = 7;
 const DISHES_PER_PAGE = 8;
 const PICKS_PER_PAGE = 8;
 
@@ -184,18 +185,19 @@ export function MealBox({
                 <span className={`tabular ${tab === c.id ? "text-board/70" : "text-ink-muted"}`}>{c.count}</span>
               </button>
             ))}
-            {blank && chipAt === chipPages - 1 ? (
-              <button
-                type="button"
-                onClick={pickBlank}
-                aria-pressed={meal?.categoryId === blank.id}
-                className="flex min-h-12 items-center gap-2 rounded-full border-2 border-dashed border-frame px-4 text-[1.25rem] font-bold text-ink-soft"
-              >
-                <Emoji emoji={blank.icon} className="size-7" />
-                {blank.name}
-              </button>
-            ) : null}
           </div>
+          {/* Leftovers on every page, not only the last: a plain placeholder, no dishes (Connor, 2026-12-15). */}
+          {blank ? (
+            <button
+              type="button"
+              onClick={pickBlank}
+              aria-pressed={meal?.categoryId === blank.id}
+              className="flex min-h-12 shrink-0 items-center gap-2 rounded-full border-2 border-dashed border-frame px-4 text-[1.25rem] font-bold text-ink-soft"
+            >
+              <Emoji emoji={blank.icon} className="size-7" />
+              {blank.name}
+            </button>
+          ) : null}
           {chipPages > 1 ? <Pager page={chipAt} pages={chipPages} setPage={setChipPage} /> : null}
         </div>
         <div className="grid min-h-0 flex-1 grid-cols-6 grid-rows-2 gap-3.5">
