@@ -45,7 +45,7 @@ const ITEMS: { section: Section; href: string; label: string; icon: Icon }[] = [
   { section: "routines", href: "/routines", label: "Routines", icon: Alarm },
   { section: "lists", href: "/lists", label: "Lists", icon: ListChecks },
   { section: "chores", href: "/chores", label: "Chores", icon: Broom },
-  { section: "meals", href: "/meals/menu", label: "Meals", icon: ForkKnife },
+  { section: "meals", href: "/meals/library", label: "Meals", icon: ForkKnife },
   // Habits and health tracking have their own page (Connor, 2026-11-12).
   { section: "habits", href: "/habits", label: "Habits", icon: ChartLineUp },
   { section: "settings", href: "/household", label: "Settings", icon: GearSix },

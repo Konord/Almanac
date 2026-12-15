@@ -438,9 +438,7 @@ async function seed() {
   ]);
 
   // Tonight's fajitas: a full dish with steps and helpers (for Cook mode).
-  const kinds = must(await admin.from("dish_kinds").select("id, name").eq("household_id", H), "dish kinds");
-  const kind = (n) => kinds.find((k) => k.name === n).id;
-  const cats = must(await admin.from("meal_categories").select("id, name").eq("household_id", H), "meal kinds");
+  const cats = must(await admin.from("meal_categories").select("id, name").eq("household_id", H), "tags");
   const cat = (n) => cats.find((c) => c.name === n)?.id;
   const fajitas = await insert("recipes", {
     household_id: H,
@@ -450,9 +448,9 @@ async function seed() {
     hands_on_minutes: 15,
     total_minutes: 35,
     notes: "Warm the tortillas in the oven for the last 5 minutes.",
+    role: "main",
   });
   recipes.push({ id: fajitas.id, name: "Sheet-pan chicken fajitas" });
-  await insert("recipe_kinds", [{ household_id: H, recipe_id: fajitas.id, kind_id: kind("Main") }], "recipe_id");
   await insert("recipe_categories", [{ household_id: H, recipe_id: fajitas.id, category_id: cat("Tacos") }], "recipe_id");
   await ingredients("Sheet-pan chicken fajitas", [
     ["Chicken breasts", "Meat", 700, "g"],
@@ -480,13 +478,6 @@ async function seed() {
     { household_id: H, step_id: stepAt(3), kind: "timer", minutes: 20, label: "Roast" },
     { household_id: H, step_id: stepAt(3), kind: "doneness", temperature: 74, label: "Chicken" },
   ]);
-  const fajitaMeal = await insert("menu_meals", { household_id: H, name: null, icon: null, sort_order: 50 });
-  await insert("menu_meal_spots", [{ household_id: H, menu_meal_id: fajitaMeal.id, position: 0, recipe_id: fajitas.id }]);
-  await insert("menu_meal_categories", [{ household_id: H, menu_meal_id: fajitaMeal.id, category_id: cat("Tacos") }], "menu_meal_id");
-
-  // Menu meals by their main dish, to plan the weeks.
-  const spots = must(await admin.from("menu_meal_spots").select("menu_meal_id, recipe_id, position").eq("household_id", H), "spots");
-  const menuFor = (dish) => spots.find((s) => s.position === 0 && s.recipe_id === recipe(dish))?.menu_meal_id ?? null;
   const times = must(await admin.from("meal_times").select("id, name").eq("household_id", H), "meal times");
   const dinner = times.find((t) => t.name === "Dinner").id;
   const lunch = times.find((t) => t.name === "Lunch").id;
@@ -498,14 +489,13 @@ async function seed() {
       date,
       meal_time_id: time,
       category_id: category ? cat(category) : null,
-      menu_meal_id: dish ? menuFor(dish) : null,
       recipe_id: rid,
       cook_id: cook,
       name,
       sort_order: 10,
     });
     const dishes = [rid, ...sides.map(recipe)].filter(Boolean);
-    await insert("meal_dishes", dishes.map((recipe_id, position) => ({ household_id: H, meal_id: row.id, recipe_id, position, batches: 1, spot_position: position })));
+    await insert("meal_dishes", dishes.map((recipe_id, position) => ({ household_id: H, meal_id: row.id, recipe_id, position, batches: 1 })));
     return row.id;
   }
   // This week (already reviewed), today = fajitas with no cook assigned.

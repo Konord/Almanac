@@ -2,21 +2,22 @@ import { Suspense } from "react";
 import { FitList } from "@/components/fit-list";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ActionLink, AppFrame, Button, Emoji, Field, Input, Select, firstParam, LoadingOutline, secondaryActionClass } from "@/components/ui";
+import { ActionLink, AppFrame, Button, Chips, Emoji, Field, Input, firstParam, LoadingOutline, secondaryActionClass } from "@/components/ui";
 import { batchAmount } from "@/lib/meals";
-import { clampBatches, menuMealName } from "@/lib/menu";
+import { clampBatches } from "@/lib/menu";
 import { measureText, type Measures } from "@/lib/units";
 import { UnitPill } from "../unit-pill";
 import { requireHousehold } from "@/lib/household";
 import { minutesText } from "@/lib/meal-helpers";
 import { importRecipe } from "../actions";
-import { loadMealBasics, loadRecipeDetail, type DishKind, type MealBasics, type Recipe } from "../data";
+import { loadMealBasics, loadRecipeDetail, type MealBasics, type Recipe } from "../data";
+import { TagsCard } from "../tags-card";
 import { BatchSwitch, MealsHeader, Modal, Pager, linker, pageOf, pickRowClass } from "../parts";
 import { DishEditor, type DishTab } from "../dish-editor";
 
 /**
- * The Menu Manager's Dishes tab (Connor, 2026-11-10): every dish, by what
- * it can be in a meal (Main, Starch, Veggie…). Tapping a dish opens its
+ * The Meals Dishes tab: every dish, shown as Mains, Sides or by tag
+ * (Connor, 2026-12-15: dishes only, no meals or courses). Tapping a dish opens its
  * recipe: ×1/×2/×3 batches, amounts whose units you can tap to see in other
  * units, and tabs for editing so nothing has to scroll.
  */
@@ -30,11 +31,15 @@ export default function LibraryPage(props: PageProps<"/meals/library">) {
   );
 }
 
-const KIND_PAGE = 11;
+const SHOW_PAGE = 11;
 const DISH_PAGE = 11;
-/** The pretend kinds: every dish, and dishes with no kind. */
+/** The filters that aren't tags: every dish, the mains, the sides. */
 const ALL = "all";
-const NONE = "none";
+const ROLE_ROWS = [
+  { id: ALL, name: "All dishes" },
+  { id: "main", name: "Mains" },
+  { id: "side", name: "Sides" },
+] as const;
 
 async function Library({ searchParams }: { searchParams: PageProps<"/meals/library">["searchParams"] }) {
   const household = await requireHousehold();
@@ -43,28 +48,26 @@ async function Library({ searchParams }: { searchParams: PageProps<"/meals/libra
   const p = (k: string) => firstParam(params[k]);
 
   const dishes = basics.recipes.filter((r) => !r.is_backup);
-  const loose = dishes.filter((r) => r.kind_ids.length === 0);
-  const kindParam = p("kind") ?? ALL;
-  const kind: DishKind | undefined = basics.kinds.find((k) => k.id === kindParam);
-  const picked = kind ? kind.id : kindParam === NONE ? NONE : ALL;
+  const tags = basics.categories.filter((c) => !c.is_leftovers);
+  const showParam = p("show") ?? ALL;
+  const tag = tags.find((t) => t.id === showParam);
+  const picked = tag ? tag.id : ROLE_ROWS.some((r) => r.id === showParam) ? showParam : ALL;
 
-  const current = { kind: p("kind") ?? null, kpage: p("kpage") ?? null, recipe: p("recipe") ?? null };
+  const current = { show: p("show") ?? null, spage: p("spage") ?? null, recipe: p("recipe") ?? null };
   const here = linker("/meals/library", current);
 
-  // Left: what a dish can be in a meal (Main, Starch, Veggie…), as in g-final-library.
+  // Left: Mains and Sides, then the tags (Tacos, Meat & potatoes…) to filter by.
   const rows = [
-    { id: ALL, name: "All dishes", count: dishes.length },
-    ...basics.kinds.map((k) => ({ id: k.id, name: k.name, count: dishes.filter((r) => r.kind_ids.includes(k.id)).length })),
-    ...(loose.length ? [{ id: NONE, name: "No course", count: loose.length }] : []),
+    ...ROLE_ROWS.map((r) => ({ id: r.id as string, name: r.name as string, count: r.id === ALL ? dishes.length : dishes.filter((d) => d.role === r.id).length })),
+    ...tags.map((t) => ({ id: t.id, name: t.name, count: dishes.filter((d) => d.category_ids.includes(t.id)).length })),
   ];
-  const kindPage = pageOf(rows, Number(p("kpage") ?? 0), KIND_PAGE);
-  const list = picked === ALL ? dishes : picked === NONE ? loose : dishes.filter((r) => r.kind_ids.includes(picked));
-  const pickedName = picked === ALL ? "All dishes" : picked === NONE ? "No course" : (kind?.name ?? "");
+  const showPage = pageOf(rows, Number(p("spage") ?? 0), SHOW_PAGE);
+  const list = picked === ALL ? dishes : picked === "main" || picked === "side" ? dishes.filter((d) => d.role === picked) : dishes.filter((d) => d.category_ids.includes(picked));
+  const pickedName = rows.find((r) => r.id === picked)?.name ?? "All dishes";
 
   // Right: the dish asked for, or the first one in the middle column.
   const recipeId = p("recipe");
   const openRecipe = (recipeId ? dishes.find((r) => r.id === recipeId) : undefined) ?? (recipeId ? undefined : list[0]);
-  const mainKind = basics.kinds.find((k) => k.name === "Main");
 
   return (
     <>
@@ -76,18 +79,23 @@ async function Library({ searchParams }: { searchParams: PageProps<"/meals/libra
 
       <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[15rem_26rem_minmax(0,1fr)]">
         <section className={card}>
-          <h2 className={h2}>In a meal</h2>
+          <div className={`${h2} justify-between gap-2`}>
+            <h2>Show</h2>
+            <Link href={here({ tags: "1" })} scroll={false} className={secondaryActionClass}>
+              Edit tags
+            </Link>
+          </div>
           <ul className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {kindPage.items.map((r) => (
+            {showPage.items.map((r) => (
               <li key={r.id}>
-                <Link href={here({ kind: r.id === ALL ? null : r.id, recipe: null })} scroll={false} aria-current={r.id === picked ? "true" : undefined} className={pickRowClass(r.id === picked)}>
+                <Link href={here({ show: r.id === ALL ? null : r.id, recipe: null })} scroll={false} aria-current={r.id === picked ? "true" : undefined} className={pickRowClass(r.id === picked)}>
                   <span className="line-clamp-2 min-w-0 flex-1 text-[1.5rem] leading-[1.15] font-extrabold text-ink">{r.name}</span>
                   <span className="tabular text-[1.35rem] font-extrabold text-ink-muted">{r.count}</span>
                 </Link>
               </li>
             ))}
           </ul>
-          <Pager page={kindPage.page} pages={kindPage.pages} href={(n) => here({ kpage: n || null })} />
+          <Pager page={showPage.page} pages={showPage.pages} href={(n) => here({ spage: n || null })} />
         </section>
 
         <section className={card}>
@@ -100,7 +108,7 @@ async function Library({ searchParams }: { searchParams: PageProps<"/meals/libra
             rows={list.map((r) => (
               <li key={r.id}>
                 <Link href={here({ recipe: r.id })} scroll={false} aria-current={r.id === openRecipe?.id ? "true" : undefined} className={pickRowClass(r.id === openRecipe?.id)}>
-                  <Emoji emoji={r.icon ?? basics.kinds.find((k) => k.id === r.kind_ids[0])?.icon} className="size-[2.15rem]" />
+                  <Emoji emoji={r.icon ?? "🍽️"} className="size-[2.15rem]" />
                   <span className="line-clamp-2 min-w-0 flex-1 text-[1.5rem] leading-[1.15] font-extrabold text-ink">{r.name}</span>
                 </Link>
               </li>
@@ -129,7 +137,14 @@ async function Library({ searchParams }: { searchParams: PageProps<"/meals/libra
         )}
       </div>
 
-      {p("add") ? <AddCard mode={ADD_MODES.find((m) => m === p("add")) ?? "type"} basics={basics} kindId={kind?.id ?? mainKind?.id ?? ""} here={here} /> : null}
+      {p("add") ? <AddCard mode={ADD_MODES.find((m) => m === p("add")) ?? "type"} role={picked === "side" ? "side" : "main"} here={here} /> : null}
+      {p("tags") ? (
+        <TagsCard
+          tags={basics.categories.map((c) => ({ id: c.id, name: c.name, icon: c.icon, isLeftovers: c.is_leftovers }))}
+          counts={Object.fromEntries(tags.map((t) => [t.id, dishes.filter((d) => d.category_ids.includes(t.id)).length]))}
+          closeHref={here({})}
+        />
+      ) : null}
     </>
   );
 }
@@ -162,7 +177,7 @@ const ADD_MODE_NAMES: Record<AddMode, string> = { type: "Type it in", paste: "Pa
  * in, paste a recipe, or read one from a web page; all three make the dish
  * and open it in the dish editor to fill in or check over.
  */
-function AddCard({ mode, basics, kindId, here }: { mode: AddMode; basics: MealBasics; kindId: string; here: ReturnType<typeof linker> }) {
+function AddCard({ mode, role, here }: { mode: AddMode; role: "main" | "side"; here: ReturnType<typeof linker> }) {
   const tabs = (
     <div className="flex gap-1 rounded-2xl bg-panel p-1">
       {ADD_MODES.map((m) => (
@@ -210,27 +225,15 @@ function AddCard({ mode, basics, kindId, here }: { mode: AddMode; basics: MealBa
               <Input name="name" maxLength={80} className="w-[20rem]" />
             </Field>
           )}
-          <Field label="Course">
-            <Select name="kindId" defaultValue={kindId}>
-              <option value="">None</option>
-              {basics.kinds.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="On the menu">
-            <Select name="meal" defaultValue="none">
-              <option value="">Just a dish</option>
-              <option value="none">Also a meal</option>
-              {basics.categories.filter((c) => !c.is_leftovers).map((c) => (
-                <option key={c.id} value={c.id}>
-                  Also a {c.name} meal
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <Chips
+            name="role"
+            label="It's a"
+            defaultValue={role}
+            options={[
+              { value: "main", label: "Main" },
+              { value: "side", label: "Side" },
+            ]}
+          />
           <Button className="ml-auto">{mode === "type" ? "Add dish" : "Bring it in"}</Button>
         </div>
       </form>
@@ -267,8 +270,7 @@ async function RecipeCard({
     serves: recipe.serves,
     hands_on_minutes: recipe.hands_on_minutes,
     total_minutes: recipe.total_minutes,
-    kind_ids: recipe.kind_ids,
-    tag_ids: recipe.tag_ids,
+    role: recipe.role,
     category_ids: recipe.category_ids,
     notes: recipe.notes,
     source_url: recipe.source_url,
@@ -278,16 +280,14 @@ async function RecipeCard({
       // A fresh start whenever the saved dish changes (after Save).
       key={JSON.stringify([dish, ingredients, steps])}
       dish={dish}
-      kinds={basics.kinds}
-      tags={basics.tags}
-      categories={basics.categories.filter((c) => c.active && !c.is_leftovers)}
+      tags={basics.categories.filter((c) => !c.is_leftovers)}
       ingredients={ingredients}
       steps={steps}
       temperatureUnit={temperatureUnit}
       initialTab={DISH_TABS.find((t) => t === tab) ?? "recipe"}
       dishHref={here({ recipe: recipe.id })}
       batches={<BatchSwitch value={batches} href={(b) => here({ recipe: recipe.id, tab: "recipe", batches: b === 1 ? null : b })} />}
-      view={<RecipeView recipe={recipe} detail={detail} batches={batches} here={here} measures={measures} basics={basics} />}
+      view={<RecipeView recipe={recipe} detail={detail} batches={batches} here={here} measures={measures} />}
       removeTo={here({ recipe: null })}
     />
   );
@@ -307,18 +307,14 @@ function RecipeView({
   batches,
   here,
   measures,
-  basics,
 }: {
   recipe: Recipe;
   detail: Awaited<ReturnType<typeof loadRecipeDetail>>;
   batches: number;
   here: ReturnType<typeof linker>;
   measures: Measures;
-  basics: MealBasics;
 }) {
   const ingredients = detail.ingredients;
-  const dishes = new Map(basics.recipes.map((r) => [r.id, r]));
-  const inMeals = basics.menuMeals.filter((m) => m.spots.some((s) => s.recipe_id === recipe.id)).map((m) => menuMealName(m, dishes));
   const shown = ingredients.slice(0, VIEW_INGREDIENTS);
   const label = "shrink-0 text-[1.15rem] font-bold tracking-[0.06em] text-ink-muted uppercase";
   return (
@@ -367,9 +363,6 @@ function RecipeView({
               + {detail.steps.length - VIEW_STEPS} more steps
             </Link>
           ) : null}
-          <p className="shrink-0 text-lg text-ink-muted">
-            {inMeals.length ? `On the menu in ${inMeals.slice(0, 3).join(", ")}${inMeals.length > 3 ? ` and ${inMeals.length - 3} more` : ""}.` : "Not in a meal yet."}
-          </p>
         </section>
       </div>
       <AddWays here={here}>

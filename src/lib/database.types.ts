@@ -1377,14 +1377,14 @@ isOneToOne: false
                   ]
                 },"recipes": {
                   Row: {
-                    "created_at": string,"hands_on_minutes": number | null,"household_id": string,"icon": string | null,"id": string,"is_backup": boolean,"last_cooked_on": string | null,"name": string,"notes": string | null,"premade": boolean,"serves": number,"source_url": string | null,"total_minutes": number | null,"updated_at": string
+                    "created_at": string,"hands_on_minutes": number | null,"household_id": string,"icon": string | null,"id": string,"is_backup": boolean,"last_cooked_on": string | null,"name": string,"notes": string | null,"premade": boolean,"role": string,"serves": number,"source_url": string | null,"total_minutes": number | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"hands_on_minutes"?: number | null,"household_id": string,"icon"?: string | null,"id"?: string,"is_backup"?: boolean,"last_cooked_on"?: string | null,"name": string,"notes"?: string | null,"premade"?: boolean,"serves"?: number,"source_url"?: string | null,"total_minutes"?: number | null,"updated_at"?: string
+                    "created_at"?: string,"hands_on_minutes"?: number | null,"household_id": string,"icon"?: string | null,"id"?: string,"is_backup"?: boolean,"last_cooked_on"?: string | null,"name": string,"notes"?: string | null,"premade"?: boolean,"role"?: string,"serves"?: number,"source_url"?: string | null,"total_minutes"?: number | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"hands_on_minutes"?: number | null,"household_id"?: string,"icon"?: string | null,"id"?: string,"is_backup"?: boolean,"last_cooked_on"?: string | null,"name"?: string,"notes"?: string | null,"premade"?: boolean,"serves"?: number,"source_url"?: string | null,"total_minutes"?: number | null,"updated_at"?: string
+                    "created_at"?: string,"hands_on_minutes"?: number | null,"household_id"?: string,"icon"?: string | null,"id"?: string,"is_backup"?: boolean,"last_cooked_on"?: string | null,"name"?: string,"notes"?: string | null,"premade"?: boolean,"role"?: string,"serves"?: number,"source_url"?: string | null,"total_minutes"?: number | null,"updated_at"?: string
                   }
                   Relationships: [
                     {

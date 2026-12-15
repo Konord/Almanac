@@ -4,7 +4,7 @@ import { dayFor } from "@/lib/day-types";
 import type { Household } from "@/lib/household";
 import { EATING_MINUTES, weekDates, weekStartOf } from "@/lib/meals";
 import { addDays, localTimeOf, zonedToUtc, type LocalDate } from "@/lib/time";
-import { lastPicksFrom, menuMealIcon, menuMealName, spotSummary } from "@/lib/menu";
+import { pairCounts, type PairCounts } from "@/lib/menu";
 import { reviewDue, type DraftMeal, type ReviewDay, type ReviewDraft } from "@/lib/weekly-review";
 import { loadCalendar, rangeOf, type CalendarData } from "../calendar/data";
 import { eventsOnDay, isAllDayStyle } from "../calendar/views";
@@ -27,22 +27,12 @@ export type ReviewDish = {
   id: string;
   name: string;
   icon: string | null;
-  kind_ids: string[];
+  /** Main or Side (Connor, 2026-12-15): the picker shows mains; sides go on top. */
+  role: "main" | "side";
+  /** Its tags (Tacos, Meat & potatoes…): the picker's filters. */
+  tags: string[];
   is_backup: boolean;
   serves: number;
-  /** Kinds of meal it goes with (Caesar salad: Pasta, Pizza…): offered first there. */
-  goes_with?: string[];
-};
-
-/** A meal on the menu, ready to pick: its spots are set dishes or kinds to pick from. */
-export type ReviewMenuMeal = {
-  id: string;
-  name: string;
-  icon: string | null;
-  category_ids: string[];
-  spots: { position: number; kind_id: string | null; recipe_id: string | null; batches: number }[];
-  /** "2 set, 1 to pick" */
-  summary: string;
 };
 
 export type ReviewData = {
@@ -55,13 +45,11 @@ export type ReviewData = {
   mealTimes: { id: string; name: string; icon: string | null; usual_time: string }[];
   /** Which people's kinds of day have each meal block (from the Routine Manager). */
   mealTimeUses: { meal_time_id: string; member_id: string; day_type_id: string }[];
-  /** Kinds of meal. Leftovers is the blank: no dishes, no cooking, no groceries. */
+  /** The tags (Tacos…). Leftovers is the blank: no dishes, no cooking, no groceries. */
   categories: { id: string; name: string; icon: string | null; is_leftovers: boolean }[];
   dishes: ReviewDish[];
-  kinds: { id: string; name: string; icon: string | null }[];
-  menuMeals: ReviewMenuMeal[];
-  /** Last time's pick for each menu meal's open spot ("menuMealId|spot" → dish id). */
-  lastPicks: Record<string, string>;
+  /** How often each dish went on a plate with each main before (main id → dish id → times). */
+  pairs: PairCounts;
   /** The week's meals as saved (the draft holds changes to them). */
   meals: DraftMeal[];
   hardChores: { id: string; name: string }[];
@@ -86,18 +74,22 @@ async function loadWeekReview(week: LocalDate): Promise<{ dismissed: string[] } 
   return data;
 }
 
-/** Dishes picked for menu meals' open spots before this date, newest first. */
-async function loadPickHistory(before: LocalDate) {
+/** The dishes on each meal planned in the year before this date, for "often picked with". */
+async function loadPlates(before: LocalDate) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("meals")
-    .select("menu_meal_id, date, meal_dishes(spot_position, recipe_id)")
-    .not("menu_meal_id", "is", null)
+    .select("meal_dishes(position, recipe_id)")
     .lt("date", before)
+    .gte("date", addDays(before, -400))
     .order("date", { ascending: false })
-    .limit(300);
+    .limit(600);
   if (error) throw error;
-  return (data ?? []).flatMap((m) => (m.meal_dishes ?? []).map((d) => ({ menu_meal_id: m.menu_meal_id, spot_position: d.spot_position, recipe_id: d.recipe_id })));
+  return (data ?? []).map((m) =>
+    (m.meal_dishes ?? [])
+      .toSorted((a, b) => a.position - b.position)
+      .flatMap((d) => (d.recipe_id ? [d.recipe_id] : [])),
+  );
 }
 
 /** Whether to show the "Weekly review" reminder now. */
@@ -119,7 +111,7 @@ export async function loadReview(household: Household, week: LocalDate, today: L
   // Preset meals ("Tuesday is Tacos") fill the week the first time it's looked at, as on the planner.
   await ensurePresets(household.id, week, today);
   const { rangeStart, rangeEnd } = rangeOf(dates, timeZone);
-  const [calendar, routines, choreDays, moves, basics, meals, schedule, review, history] = await Promise.all([
+  const [calendar, routines, choreDays, moves, basics, meals, schedule, review, plates] = await Promise.all([
     loadCalendar(rangeStart, rangeEnd),
     loadRoutines(week),
     loadChoreDays(),
@@ -128,9 +120,8 @@ export async function loadReview(household: Household, week: LocalDate, today: L
     loadMeals(dates[0], dates[6]),
     choreSchedule(household, today, timeZone, false),
     loadWeekReview(week),
-    loadPickHistory(addDays(week, 7)),
+    loadPlates(addDays(week, 7)),
   ]);
-  const dishById = new Map(basics.recipes.map((r) => [r.id, r]));
   const plannerTimes = basics.mealTimes;
   const memberIds = routines.members.map((m) => m.id);
 
@@ -204,21 +195,12 @@ export async function loadReview(household: Household, week: LocalDate, today: L
       id: r.id,
       name: r.name,
       icon: r.icon,
-      kind_ids: r.kind_ids,
+      role: r.role,
+      tags: r.category_ids,
       is_backup: r.is_backup,
       serves: r.serves,
-      goes_with: r.category_ids,
     })),
-    kinds: basics.kinds.map((k) => ({ id: k.id, name: k.name, icon: k.icon })),
-    menuMeals: basics.menuMeals.map((m) => ({
-      id: m.id,
-      name: menuMealName(m, dishById),
-      icon: menuMealIcon(m, dishById),
-      category_ids: m.category_ids,
-      spots: m.spots.map((sp) => ({ position: sp.position, kind_id: sp.kind_id, recipe_id: sp.recipe_id, batches: sp.batches })),
-      summary: spotSummary(m),
-    })),
-    lastPicks: Object.fromEntries(lastPicksFrom(history)),
+    pairs: pairCounts(plates),
     meals: meals
       .filter((m) => m.status !== "skipped" && m.status !== "swapped" && plannerTimes.some((t) => t.id === m.meal_time_id))
       .map((m) => ({
@@ -226,8 +208,7 @@ export async function loadReview(household: Household, week: LocalDate, today: L
         date: m.date,
         mealTimeId: m.meal_time_id,
         categoryId: m.category_id,
-        menuMealId: m.menu_meal_id,
-        dishes: m.dishes.map((d) => ({ kindId: d.kind_id, recipeId: d.recipe_id, batches: d.batches, spot: d.spot_position })),
+        dishes: m.dishes.flatMap((d) => (d.recipe_id ? [{ recipeId: d.recipe_id, batches: d.batches }] : [])),
         memberIds: m.member_ids,
         ...(m.name ? { name: m.name } : {}),
       })),

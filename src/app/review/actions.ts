@@ -153,31 +153,22 @@ async function saveMeals(householdId: string, timeZone: string, draft: ReviewDra
   if (entries.length === 0) return null;
   const supabase = await createClient();
   const savedIds = entries.map(([id]) => id).filter((id) => !isNewMeal(id));
-  const [rows, recipes, members, kinds, menuMeals] = await Promise.all([
+  const [rows, recipes, members] = await Promise.all([
     savedIds.length ? supabase.from("meals").select("id, date").in("id", savedIds) : Promise.resolve({ data: [], error: null }),
     supabase.from("recipes").select("id"),
     supabase.from("members").select("id"),
-    supabase.from("dish_kinds").select("id"),
-    supabase.from("menu_meals").select("id"),
   ]);
-  for (const r of [rows, recipes, members, kinds, menuMeals]) if (r.error) return r.error.message;
+  for (const r of [rows, recipes, members]) if (r.error) return r.error.message;
   const dateOf = new Map((rows.data ?? []).map((m) => [m.id, m.date as string]));
   const recipeIds = new Set((recipes.data ?? []).map((r) => r.id));
   const memberIds = new Set((members.data ?? []).map((m) => m.id));
-  const kindIds = new Set((kinds.data ?? []).map((k) => k.id));
-  const menuIds = new Set((menuMeals.data ?? []).map((m) => m.id));
   const open = new Set(dates);
 
-  /** The dishes that can be saved: known dishes and kinds, whole batches. */
+  /** The dishes that can be saved: known dishes, whole batches, the main first. */
   const cleanDishes = (meal: DraftMeal) =>
     meal.dishes
-      .map((d) => ({
-        kind_id: d.kindId && kindIds.has(d.kindId) ? d.kindId : null,
-        recipe_id: d.recipeId && recipeIds.has(d.recipeId) ? d.recipeId : null,
-        batches: clampBatches(d.batches),
-        spot_position: d.spot,
-      }))
-      .filter((d) => d.kind_id !== null || d.recipe_id !== null)
+      .filter((d) => recipeIds.has(d.recipeId))
+      .map((d) => ({ recipe_id: d.recipeId, batches: clampBatches(d.batches) }))
       .slice(0, 20);
 
   const people = async (mealId: string, meal: DraftMeal): Promise<string | null> => {
@@ -210,8 +201,7 @@ async function saveMeals(householdId: string, timeZone: string, draft: ReviewDra
           date: meal.date,
           meal_time_id: meal.mealTimeId,
           category_id: meal.categoryId,
-          menu_meal_id: meal.menuMealId && menuIds.has(meal.menuMealId) ? meal.menuMealId : null,
-          recipe_id: list.find((d) => d.recipe_id)?.recipe_id ?? null,
+          recipe_id: list[0]?.recipe_id ?? null,
           name: cleanName(meal),
           sort_order: 10,
         })
@@ -235,8 +225,7 @@ async function saveMeals(householdId: string, timeZone: string, draft: ReviewDra
       .from("meals")
       .update({
         category_id: meal.categoryId,
-        menu_meal_id: meal.menuMealId && menuIds.has(meal.menuMealId) ? meal.menuMealId : null,
-        recipe_id: list.find((d) => d.recipe_id)?.recipe_id ?? null,
+        recipe_id: list[0]?.recipe_id ?? null,
         servings: null,
         from_preset: false,
         name: cleanName(meal),

@@ -1,33 +1,23 @@
 /*
- * Dishes and meals (Connor, 2026-11-10), without the database.
+ * Dishes only (Connor, 2026-12-15), without the database.
  *
- * A dish is one recipe. A meal on the menu is a list of spots: each spot
- * is a set dish ("Mashed potatoes") or one you pick from a kind ("any
- * Veggie"). A planned meal copies its menu meal's spots into dishes of
- * its own, so swapping a side changes that day only. Open spots start on
- * whatever was picked the last time that meal was planned.
+ * There are no meals to set up: a planned meal is just the dishes on its
+ * plate. Every dish is a Main or a Side. You pick a main (filtered by a
+ * tag like Tacos), then add whatever goes on top: no sides, a few, or
+ * another main. Sides picked often with that main before come first.
  */
 
-export type SpotLike = { position: number; kind_id: string | null; recipe_id: string | null; batches: number };
-export type MenuMealLike = { id: string; name: string | null; icon: string | null; category_ids: string[]; spots: SpotLike[] };
-export type DishLike = { id: string; name: string; icon: string | null; kind_ids: string[]; is_backup?: boolean };
+export type DishLike = { id: string; name: string; role: "main" | "side"; tags: string[]; is_backup?: boolean };
 
-/** A dish on a planned meal, as the weekly review keeps it. */
+/** A dish on a planned meal, as the Planner keeps it. */
 export type DraftDish = {
-  /** What it fills (Main, Veggie…); null for a dish added with no kind. */
-  kindId: string | null;
-  /** Null while it's still to pick. */
-  recipeId: string | null;
+  recipeId: string;
   /** ×1, ×2 or ×3. */
   batches: number;
-  /** The menu meal's spot it fills; null for a dish added on the day. */
-  spot: number | null;
 };
 
-/** The key "last time's pick" is kept under. */
-export function pickKey(menuMealId: string, spot: number): string {
-  return `${menuMealId}|${spot}`;
-}
+/** main id → dish id → how many plates they shared. */
+export type PairCounts = Record<string, Record<string, number>>;
 
 /** Whole batches only: 1, 2 or 3. */
 export function clampBatches(n: unknown): number {
@@ -35,80 +25,45 @@ export function clampBatches(n: unknown): number {
   return Number.isFinite(v) ? Math.min(3, Math.max(1, v)) : 1;
 }
 
-/** A menu meal's name: its own, else its first set dish's. */
-export function menuMealName(meal: MenuMealLike, dishes: Map<string, DishLike>): string {
-  if (meal.name?.trim()) return meal.name.trim();
-  const first = meal.spots.toSorted((a, b) => a.position - b.position).find((s) => s.recipe_id && dishes.has(s.recipe_id));
-  return first ? dishes.get(first.recipe_id!)!.name : "Meal";
-}
-
-/** Its picture: its own, else its first set dish's. */
-export function menuMealIcon(meal: MenuMealLike, dishes: Map<string, DishLike>): string | null {
-  if (meal.icon) return meal.icon;
-  const first = meal.spots.toSorted((a, b) => a.position - b.position).find((s) => s.recipe_id && dishes.has(s.recipe_id));
-  return first ? (dishes.get(first.recipe_id!)!.icon ?? null) : null;
-}
-
-/** "One dish", "3 set dishes", "2 set, 1 to pick". */
-export function spotSummary(meal: MenuMealLike): string {
-  const set = meal.spots.filter((s) => s.recipe_id).length;
-  const open = meal.spots.length - set;
-  if (meal.spots.length === 1 && set === 1) return "One dish";
-  if (open === 0) return `${set} set dishes`;
-  if (set === 0) return `${open} to pick`;
-  return `${set} set, ${open} to pick`;
-}
-
-/** The dishes a planned meal starts with: the set ones, and last time's picks for the open spots. */
-export function startDishes(meal: MenuMealLike, lastPicks: Map<string, string> = new Map(), known?: Set<string>): DraftDish[] {
-  return meal.spots
-    .toSorted((a, b) => a.position - b.position)
-    .map((s) => {
-      const last = s.recipe_id ? null : (lastPicks.get(pickKey(meal.id, s.position)) ?? null);
-      const recipeId = s.recipe_id ?? (last && (!known || known.has(last)) ? last : null);
-      return { kindId: s.kind_id, recipeId, batches: clampBatches(s.batches), spot: s.position };
-    });
-}
-
-/** The dishes that can fill a kind (all of them for no kind), backups left out. */
-export function dishesOfKind<D extends DishLike>(dishes: D[], kindId: string | null): D[] {
-  return dishes.filter((d) => !d.is_backup && (kindId === null || d.kind_ids.includes(kindId)));
-}
-
-/** The menu meals under a kind of meal (category), or every one for null. */
-export function mealsUnder<M extends MenuMealLike>(meals: M[], categoryId: string | null): M[] {
-  return categoryId === null ? meals : meals.filter((m) => m.category_ids.includes(categoryId));
-}
-
-/** Whether a planned meal still has a dish to pick. */
-export function hasOpenDish(dishes: DraftDish[]): boolean {
-  return dishes.some((d) => d.recipeId === null);
-}
-
-/** The first picked dish: what Today, the calendar and Cooking mode call the meal. */
-export function mainDish(dishes: DraftDish[]): string | null {
+/** The first dish: what Today, the calendar and Cooking mode call the meal. */
+export function mainDish(dishes: { recipeId: string | null }[]): string | null {
   return dishes.find((d) => d.recipeId !== null)?.recipeId ?? null;
 }
 
-/** The spots a "Save as meal" makes from the dishes on a planned meal (open ones stay open). */
-export function spotsFrom(dishes: DraftDish[]): SpotLike[] {
-  return dishes
-    .filter((d) => d.recipeId !== null || d.kindId !== null)
-    .map((d, i) => ({ position: i, kind_id: d.kindId, recipe_id: d.recipeId, batches: clampBatches(d.batches) }));
+/** The mains to offer under a tag (every main for null), backups left out, by name. */
+export function mainsUnder<D extends DishLike>(dishes: D[], tagId: string | null): D[] {
+  return dishes.filter((d) => !d.is_backup && d.role === "main" && (tagId === null || d.tags.includes(tagId))).toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
- * Last time's picks: for each menu meal's open spot, the dish picked the
- * most recent time it was planned. `history` is newest first.
+ * How often dishes went on a plate with each main. Each plate is its
+ * dishes in order; the first one is the main the others went with.
  */
-export function lastPicksFrom(history: { menu_meal_id: string | null; spot_position: number | null; recipe_id: string | null }[]): Map<string, string> {
-  const picks = new Map<string, string>();
-  for (const h of history) {
-    if (!h.menu_meal_id || h.spot_position === null || !h.recipe_id) continue;
-    const key = pickKey(h.menu_meal_id, h.spot_position);
-    if (!picks.has(key)) picks.set(key, h.recipe_id);
+export function pairCounts(plates: string[][]): PairCounts {
+  const counts: PairCounts = {};
+  for (const plate of plates) {
+    const [main, ...rest] = plate;
+    if (!main) continue;
+    const row = (counts[main] ??= {});
+    for (const other of new Set(rest)) if (other !== main) row[other] = (row[other] ?? 0) + 1;
   }
-  return picks;
+  return counts;
+}
+
+/**
+ * The dishes to add on top of a main, of one role: the ones picked with
+ * it most often first, then the rest by name. Backups are left out.
+ */
+export function forAdding<D extends DishLike>(dishes: D[], role: "main" | "side", main: string | null, pairs: PairCounts): D[] {
+  const with_ = (main && pairs[main]) || {};
+  return dishes
+    .filter((d) => !d.is_backup && d.role === role)
+    .toSorted((a, b) => (with_[b.id] ?? 0) - (with_[a.id] ?? 0) || a.name.localeCompare(b.name));
+}
+
+/** "Picked 3 times with it": shown on dishes that went with the main at least twice. */
+export function oftenWith(main: string | null, dish: string, pairs: PairCounts): number {
+  return main ? (pairs[main]?.[dish] ?? 0) : 0;
 }
 
 /** "Beef tacos ×2 · Tue": a dish's line on the grocery list's breakdown. */

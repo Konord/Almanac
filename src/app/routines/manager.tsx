@@ -42,10 +42,9 @@ import { hourText, minutesText } from "@/lib/time-text";
 
 export type ManagerMember = { id: string; name: string; colour: string; icon: string | null };
 export type ManagerDayType = { id: string; member_id: string; name: string; icon: string | null; wake_time: string; bed_time: string; sort_order: number };
-/** What a meal block's weekday presets can be: a kind of meal, or one meal from the menu. */
+/** What a meal block's weekday presets can be: a tag (Tacos), which the Planner opens on. */
 export type MealChoices = {
   kinds: { id: string; name: string; icon: string | null }[];
-  meals: { id: string; name: string; icon: string | null; categoryIds: string[] }[];
 };
 
 type Column = { key: string; member: ManagerMember; dayType: ManagerDayType | null; title: string; icon: string | null };
@@ -1141,7 +1140,7 @@ function MealEditor({
   const look = (value: string | null) => {
     if (!value) return null;
     const id = value.slice(2);
-    const found = value.startsWith("c:") ? choices.kinds.find((k) => k.id === id) : choices.meals.find((m) => m.id === id);
+    const found = value.startsWith("c:") ? choices.kinds.find((k) => k.id === id) : undefined;
     return found ? { name: found.name, icon: found.icon } : null;
   };
   const setPreset = (weekday: number, value: string | null) => onChange({ presets: meal.presets.map((p, i) => (i === weekday ? value : p)) });
@@ -1224,11 +1223,8 @@ function PresetChooser({
   onClose: () => void;
 }) {
   const [page, setPage] = useState(0);
-  // One list, no tabs: the categories (Tacos, Pasta) first, then single meals (Connor, 2026-11-11: no word for categories).
-  const list = [
-    ...choices.kinds.map((k) => ({ value: `c:${k.id}`, name: k.name, icon: k.icon })),
-    ...choices.meals.map((m) => ({ value: `m:${m.id}`, name: m.name, icon: m.icon })),
-  ];
+  // The tags only (Tacos, Meat & potatoes, Leftovers): the Planner opens on that tag (Connor, 2026-12-15).
+  const list = choices.kinds.map((k) => ({ value: `c:${k.id}`, name: k.name, icon: k.icon }));
   const pages = Math.max(1, Math.ceil(list.length / CHOICES_PER_PAGE));
   const p = Math.min(page, pages - 1);
   const tile = "flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 rounded-[var(--radius)] border-2 px-1.5 text-center";
