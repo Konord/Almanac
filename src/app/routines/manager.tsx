@@ -3,7 +3,7 @@
 import { Pager } from "@/components/pager";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChartLineUp, DotsSixVertical, Copy, GearSix, ListChecks, Plus, Trash, Users, X } from "@phosphor-icons/react";
+import { ChartLineUp, DotsSixVertical, Copy, GearSix, ListChecks, Plus, Trash, X } from "@phosphor-icons/react";
 import {
   ColourDot,
   EmptyState,
@@ -24,7 +24,7 @@ import { useFitRows } from "@/components/use-fit-rows";
 import { useDragReorder } from "@/components/use-drag-reorder";
 import { LeaveDialog, SaveButton, useUnsavedChanges } from "@/components/unsaved-changes";
 import { hand, soft, strong } from "@/lib/colours";
-import { MEAL_MINUTES, NEW_PREFIX, copyRoutine, noPresets, dailyListState, draftProblem, joinRuns, routinePeople, sameDraft, stepPeople, type GridRun, type DraftMealBlock, type DraftRoutine, type DraftStep, type DraftUse, type ManagerDraft } from "@/lib/routine-manager";
+import { MEAL_MINUTES, NEW_PREFIX, copyRoutine, noPresets, dailyListState, draftProblem, joinRuns, routinePeople, sameDraft, type GridRun, type DraftMealBlock, type DraftRoutine, type DraftStep, type DraftUse, type ManagerDraft } from "@/lib/routine-manager";
 import { routineWindow, toMinutes } from "@/lib/routine-placement";
 import { SideHandles } from "@/components/side-handles";
 import { clock, useTimelineDrag } from "@/components/timeline-drag";
@@ -120,7 +120,6 @@ export function RoutineManager({
   }, []);
   const [stepPage, setStepPage] = useState(0);
   const [stepsRef, stepsPerPage] = useFitRows<HTMLUListElement>(STEPS_PER_PAGE);
-  const [whoOpen, setWhoOpen] = useState<string | null>(null);
   /** A line under the routine's name: what just happened, or why something wasn't allowed. */
   const [note, setNote] = useState<{ text: string; warn: boolean } | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
@@ -191,7 +190,6 @@ export function RoutineManager({
     if (id === selected) return;
     setSelected(id);
     setStepPage(0);
-    setWhoOpen(null);
     setNote(null);
     remember(SELECTED_KEY, id);
   };
@@ -218,20 +216,13 @@ export function RoutineManager({
     if (!routine) return;
     update((d) => ({ ...d, steps: d.steps.map((s) => (s.routine_id === routine.id ? { ...s, daily_list: on } : s)) }));
   };
-  /** Adds or takes a person off a step. Everyone ticked again means "everyone". */
-  const toggleStepPerson = (step: DraftStep, memberId: string, people: string[]) => {
-    const current = stepPeople(draft, step);
-    const chosen = current.length === 0 ? [...people] : current;
-    const next = chosen.includes(memberId) ? chosen.filter((id) => id !== memberId) : [...chosen, memberId];
-    setStep(step.id, { member_ids: next.length === people.length ? [] : next.length === 0 ? current : next });
-  };
   const addStep = (text: string, icon: string) => {
     if (!routine || !text.trim()) return;
     // A new step joins the daily list when the whole routine is on it.
     const onList = steps.length > 0 && dailyListState(steps) === "all";
     update((d) => ({
       ...d,
-      steps: [...d.steps, { id: newId(), routine_id: routine.id, text: text.trim(), icon: icon || null, habit_since: null, member_ids: [], daily_list: onList }],
+      steps: [...d.steps, { id: newId(), routine_id: routine.id, text: text.trim(), icon: icon || null, habit_since: null, daily_list: onList }],
     }));
     setStepPage(Math.floor(steps.length / stepsPerPage));
   };
@@ -271,6 +262,7 @@ export function RoutineManager({
       habit_since: null,
       visibility: "everyone",
       is_template: false,
+      together: false,
     };
     const use: DraftUse = { id: newId(), routine_id: id, member_id: column.member.id, day_type_id: column.dayType.id };
     update((d) => ({ ...d, routines: [...d.routines, fresh], uses: [...d.uses, use] }));
@@ -641,16 +633,6 @@ export function RoutineManager({
                         aria-label={`Step ${index + 1}`}
                         className={`min-h-12 min-w-0 flex-1 rounded-[var(--radius)] border-2 border-transparent bg-transparent px-1.5 text-[1.35rem] font-bold outline-none hover:border-frame focus:border-ink ${step.daily_list ? "text-accent" : "text-ink"}`}
                       />
-                      {people.length > 1 ? (
-                        <StepWho
-                          step={step}
-                          people={people}
-                          chosen={stepPeople(draft, step)}
-                          open={whoOpen === step.id}
-                          onOpen={() => setWhoOpen(whoOpen === step.id ? null : step.id)}
-                          onToggle={(memberId) => toggleStepPerson(step, memberId, people.map((p) => p.id))}
-                        />
-                      ) : null}
                       <SmallButton
                         label={step.daily_list ? `Take ${step.text} off the daily list` : `Show ${step.text} on the daily list`}
                         pressed={step.daily_list}
@@ -688,6 +670,20 @@ export function RoutineManager({
 
               {/* When it happens, how long, the Daily list, and who sees it */}
               <div className="mt-auto flex shrink-0 flex-col gap-[0.7rem] border-t border-frame pt-[0.9rem]">
+                {/* Together: one list for everyone, like a shared chore (Connor, 2026-12-15). Only matters with two or more people. */}
+                {people.length > 1 ? (
+                  <Field label="Checklist">
+                    <Toggle
+                      label="Checklist"
+                      value={routine.together ? "together" : "each"}
+                      options={[
+                        { value: "together", label: "Together (one list)" },
+                        { value: "each", label: "Each person" },
+                      ]}
+                      onChange={(v) => setRoutine({ together: v === "together" })}
+                    />
+                  </Field>
+                ) : null}
                 <div className="flex flex-wrap items-end gap-[0.8rem]">
                   <Field label="Starts at" className="w-[10.5rem]">
                     <TimeField value={routine.usual_start} onChange={(t) => setRoutine({ usual_start: t || routine.usual_start })} step={5} aria-label="Starts at" className="px-3!" />
@@ -865,79 +861,6 @@ function UseChips({
           {here.length > 0 ? "Also on " : "On "}
           {elsewhere.join(", ")}
         </span>
-      ) : null}
-    </>
-  );
-}
-
-/**
- * Who does a step in a shared routine: a chip with their colour dots (a
- * group sign for everyone); tap to pick people.
- */
-function StepWho({
-  step,
-  people,
-  chosen,
-  open,
-  onOpen,
-  onToggle,
-}: {
-  step: DraftStep;
-  people: ManagerMember[];
-  chosen: string[];
-  open: boolean;
-  onOpen: () => void;
-  onToggle: (memberId: string) => void;
-}) {
-  const everyone = chosen.length === 0;
-  const faces = people.filter((p) => chosen.includes(p.id));
-  const one = faces.length === 1 ? faces[0] : null;
-  const look = whoChipStyle(one?.colour ?? null, Boolean(one));
-  return (
-    <>
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-expanded={open}
-        aria-label={`Who does ${step.text}: ${everyone ? "everyone" : faces.map((p) => p.name).join(", ")}`}
-        className={`${look.className} max-w-[9rem] shrink-0 px-3! ${open ? "border-ink!" : ""}`}
-        style={look.style}
-      >
-        {everyone ? (
-          <>
-            <Users size="1.25rem" weight="bold" aria-hidden />
-            <span>All</span>
-          </>
-        ) : one ? (
-          <>
-            <ColourDot colour={one.colour} />
-            <span className="truncate">{one.name}</span>
-          </>
-        ) : (
-          <span className="flex -space-x-1">
-            {faces.slice(0, 4).map((p) => (
-              <ColourDot key={p.id} colour={p.colour} className="size-[1.15rem] ring-2 ring-board" />
-            ))}
-          </span>
-        )}
-      </button>
-      {open ? (
-        <div className="absolute top-full right-0 z-20 mt-1 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-card)] bg-board p-2 shadow-dialog">
-          <span className={`px-1 ${fieldLabelClass}`}>Who does it?</span>
-          {people.map((p) => {
-            const on = everyone || chosen.includes(p.id);
-            const chip = whoChipStyle(p.colour, on);
-            return (
-              <button key={p.id} type="button" aria-pressed={on} onClick={() => onToggle(p.id)} className={`${chip.className} ${on ? "" : "text-ink-muted!"}`} style={chip.style}>
-                <ColourDot colour={p.colour} />
-                {p.name}
-              </button>
-            );
-          })}
-          <button type="button" onClick={onOpen} aria-label="Done" className="flex size-12 items-center justify-center rounded-full bg-panel text-ink">
-            <X size="1.125rem" weight="bold" aria-hidden />
-          </button>
-        </div>
       ) : null}
     </>
   );

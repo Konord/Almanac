@@ -1,4 +1,4 @@
--- Checks for day types and anchored routines. Run with: npx supabase test db
+-- Checks for day types and routine times. Run with: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(8);
@@ -16,8 +16,8 @@ select is((select count(*)::int from public.day_types), 2, 'A new person gets tw
 select is((select array_agg(name order by sort_order) from public.day_types), array['Weekday', 'Weekend'], 'Weekday and Weekend');
 select is((select count(*)::int from public.week_plan_days), 7, 'Their usual week covers all seven days');
 select isnt((select current_week_plan_id from public.members where name = 'Kid'), null, 'They are on their usual week');
-select is((select anchor from public.routine_templates where name = 'Bedtime'), 'bed', 'Bedtime routines end by bedtime');
-select is((select anchor from public.routine_templates where name = 'School morning'), 'wake', 'Morning routines follow wake-up');
+select is((select usual_start from public.routine_templates where name = 'Bedtime'), time '19:30', 'Ready-made night routines get an evening time');
+select is((select usual_start from public.routine_templates where name = 'School morning'), time '07:00', 'Ready-made morning routines get a morning time');
 
 insert into public.day_overrides (household_id, member_id, date, wake_time)
 select public.current_household_id(), id, '2026-11-11', '09:00' from public.members where name = 'Kid';

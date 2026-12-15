@@ -14,7 +14,7 @@ import { loadMealBasics, loadMeals, mealIcon, mealName } from "../meals/data";
 import { cookHref, placeTodayMeals, startCooking } from "../meals/today";
 import { tickSteps, toggleStep } from "../routines/actions";
 import { loadRoutines } from "../routines/data";
-import { routinesAt } from "../routines/timed";
+import { everyonesRoutines } from "../routines/timed";
 import { pickPanelTab } from "./actions";
 import { loadGroceries } from "../groceries/data";
 import { GroceryView } from "../groceries/view";
@@ -157,10 +157,9 @@ export async function TodayPanel({
   const extras: Row[] =
     showing === "today"
       ? [
-          ...routineData.members.flatMap((m) =>
-            routinesAt(routineData, m.id, listDay)
-              .filter((r) => !r.progress.complete && !routineData.ended.has(`${m.id}:${r.template.id}`))
-              .flatMap((r): Row[] => {
+          ...everyonesRoutines(routineData, listDay)
+            .filter(({ member: m, routine: r }) => !r.progress.complete && !routineData.ended.has(`${m.id}:${r.template.id}`))
+            .flatMap(({ member: m, routine: r }): Row[] => {
                 // Steps switched on for the list. All of them: the routine is
                 // one row that ticks them all. Some: those steps, one row each.
                 const part = dailyListPart(r.steps, r.doneIds);
@@ -192,7 +191,6 @@ export async function TodayPanel({
                   count: null,
                 }));
               }),
-          ),
           ...(planned?.items ?? []).flatMap((item): Row[] => {
             if (item.kind !== "generated") return [];
             const c = planned?.chores.get(item.id);
@@ -258,15 +256,13 @@ export async function TodayPanel({
   // Today's routines, for the Routines box: tapping one opens its checklist in the panel.
   const routineRows =
     showing === "routines"
-      ? routineData.members
-          .flatMap((m) =>
-            routinesAt(routineData, m.id, today).map((r) => ({
-              key: `${m.id}:${r.assignment.id}`,
-              member: m,
-              routine: r,
-              startMin: r.window.startMin,
-            })),
-          )
+      ? everyonesRoutines(routineData, today)
+          .map(({ member: m, routine: r }) => ({
+            key: `${m.id}:${r.assignment.id}`,
+            member: m,
+            routine: r,
+            startMin: r.window.startMin,
+          }))
           .sort((a, b) => a.startMin - b.startMin)
       : [];
   const routineHref = (templateId: string, memberId: string) =>

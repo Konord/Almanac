@@ -24,6 +24,8 @@ export type DraftRoutine = {
   visibility: string;
   /** A starting point for new routines (Start from), never on anyone's day. */
   is_template: boolean;
+  /** One checklist for everyone on it, like a shared chore. False: each person ticks their own copy. */
+  together: boolean;
 };
 
 export type DraftStep = {
@@ -33,8 +35,6 @@ export type DraftStep = {
   icon: string | null;
   /** When this step started being tracked as a habit; null when it isn't. */
   habit_since: string | null;
-  /** Who does this step. Empty: everyone who has the routine. */
-  member_ids: string[];
   /** Also shows on the daily list in the Today panel. */
   daily_list: boolean;
 };
@@ -130,13 +130,6 @@ export function draftProblem(draft: ManagerDraft): string | null {
     if (!ids.has(u.routine_id)) return "A routine is given to someone but isn't there any more.";
     if (draft.routines.find((r) => r.id === u.routine_id)?.is_template) return "A template can't be on someone's day. Start a routine from it instead.";
   }
-  for (const s of draft.steps) {
-    if (s.member_ids.length === 0) continue;
-    if (stepPeople(draft, s).length === 0) {
-      const name = draft.routines.find((r) => r.id === s.routine_id)?.name.trim() ?? "";
-      return `Nobody on ${name} does "${s.text.trim().slice(0, 30)}" now. Choose who does it, or delete it.`;
-    }
-  }
   return null;
 }
 
@@ -145,15 +138,6 @@ export function routinePeople(draft: Pick<ManagerDraft, "uses">, routineId: stri
   const people: string[] = [];
   for (const u of draft.uses) if (u.routine_id === routineId && !people.includes(u.member_id)) people.push(u.member_id);
   return people;
-}
-
-/**
- * Who a step is for, leaving out anyone who no longer has its routine.
- * Empty means everyone on the routine.
- */
-export function stepPeople(draft: Pick<ManagerDraft, "uses">, step: Pick<DraftStep, "routine_id" | "member_ids">): string[] {
-  const on = routinePeople(draft, step.routine_id);
-  return step.member_ids.filter((id) => on.includes(id));
 }
 
 /** Whether a routine's steps are on the daily list: all of them, some, or none. */
@@ -170,8 +154,7 @@ export function sameDraft(a: ManagerDraft, b: ManagerDraft): boolean {
 
 /**
  * A copy of a routine and its steps with new ids: "Save as template"
- * (asTemplate) or "Start from" a template. Who does each step isn't copied,
- * because the copy may go to other people.
+ * (asTemplate) or "Start from" a template.
  */
 export function copyRoutine(
   draft: ManagerDraft,
@@ -184,7 +167,7 @@ export function copyRoutine(
   const id = newId();
   return {
     routine: { ...from, id, is_template: asTemplate, habit_since: asTemplate ? null : from.habit_since },
-    steps: draft.steps.filter((s) => s.routine_id === routineId).map((s) => ({ ...s, id: newId(), routine_id: id, member_ids: [], habit_since: asTemplate ? null : s.habit_since })),
+    steps: draft.steps.filter((s) => s.routine_id === routineId).map((s) => ({ ...s, id: newId(), routine_id: id, habit_since: asTemplate ? null : s.habit_since })),
   };
 }
 

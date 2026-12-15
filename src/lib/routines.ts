@@ -116,18 +116,6 @@ export function glanceRoutine<R extends { kind: RoutineKind; complete: boolean }
   );
 }
 
-// ---------------------------------------------------------------------------
-// Shared routines: whose steps are whose
-// ---------------------------------------------------------------------------
-
-/** A step with the people who do it. No people means everyone on the routine. */
-export type SharedStepLike = { member_ids: readonly string[] };
-
-/** The steps one person does in a routine (theirs, plus the ones for everyone). */
-export function stepsForMember<S extends SharedStepLike>(steps: S[], memberId: string): S[] {
-  return steps.filter((s) => s.member_ids.length === 0 || s.member_ids.includes(memberId));
-}
-
 /**
  * What a routine puts on a person's daily list, from their steps (in order)
  * and the ones they've ticked today:

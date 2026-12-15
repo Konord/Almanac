@@ -18,3 +18,20 @@ export function routinesAt(data: RoutineData, memberId: string, date: LocalDate)
     })
     .toSorted((a, b) => a.window.startMin - b.window.startMin);
 }
+
+/**
+ * Everyone's routines on a date, person by person. A Together routine is
+ * one list, so it comes once (with the first person who has it).
+ */
+export function everyonesRoutines(data: RoutineData, date: LocalDate): { member: RoutineData["members"][number]; routine: TimedDayRoutine }[] {
+  const seen = new Set<string>();
+  return data.members.flatMap((member) =>
+    routinesAt(data, member.id, date).flatMap((routine) => {
+      if (routine.template.together) {
+        if (seen.has(routine.template.id)) return [];
+        seen.add(routine.template.id);
+      }
+      return [{ member, routine }];
+    }),
+  );
+}

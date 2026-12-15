@@ -91,7 +91,7 @@ async function Manager({ searchParams }: { searchParams: PageProps<"/habits/mana
     const k = stepKey(s.text);
     const g = steps.get(k) ?? { key: `s:${k}`, name: s.text.trim(), icon: s.icon, people: [], routines: 0, templates: new Set<string>() };
     g.templates.add(s.template_id);
-    const who = s.member_ids.length ? s.member_ids : peopleOf(s.template_id);
+    const who = peopleOf(s.template_id);
     g.people = [...new Set([...g.people, ...who.map(nameOf)])];
     g.routines = g.templates.size;
     steps.set(k, g);

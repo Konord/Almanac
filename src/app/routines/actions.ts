@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireHousehold } from "@/lib/household";
-import { routineProgress, stepsForMember } from "@/lib/routines";
+import { routineProgress } from "@/lib/routines";
 import { createClient } from "@/lib/supabase/server";
 import { isLocalDate } from "@/lib/time";
 
@@ -78,6 +78,13 @@ export async function removeAssignment(formData: FormData) {
 // Ticking steps off
 // ---------------------------------------------------------------------------
 
+/** True for a Together routine: one checklist for everyone on it. */
+async function isTogether(templateId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("routine_templates").select("together").eq("id", templateId).maybeSingle();
+  return data?.together ?? false;
+}
+
 /** Ticks a step, or unticks it if it was already ticked. */
 export async function toggleStep(formData: FormData) {
   const household = await requireHousehold();
@@ -88,13 +95,10 @@ export async function toggleStep(formData: FormData) {
   if (!isLocalDate(date)) back(formData, "error", "That date doesn't look right.");
 
   const supabase = await createClient();
-  const { data: existing } = await supabase
-    .from("routine_checks")
-    .select("id")
-    .eq("member_id", memberId)
-    .eq("step_id", stepId)
-    .eq("check_date", date)
-    .maybeSingle();
+  // A Together routine's ticks belong to the routine (no member), so anyone's tap counts for everyone.
+  const owner = (await isTogether(templateId)) ? null : memberId;
+  const mine = supabase.from("routine_checks").select("id").eq("step_id", stepId).eq("check_date", date);
+  const { data: existing } = await (owner ? mine.eq("member_id", owner) : mine.is("member_id", null)).maybeSingle();
 
   if (existing) {
     const { error } = await supabase.from("routine_checks").delete().eq("id", existing.id);
@@ -102,20 +106,17 @@ export async function toggleStep(formData: FormData) {
   } else {
     const { error } = await supabase
       .from("routine_checks")
-      .insert({ household_id: household.id, member_id: memberId, step_id: stepId, check_date: date });
+      .insert({ household_id: household.id, member_id: owner, step_id: stepId, check_date: date });
     if (error) back(formData, "error", error.message);
 
     // Note when someone starts or finishes a routine (the doc's activity hooks).
+    const ticks = supabase.from("routine_checks").select("step_id").eq("check_date", date);
     const [{ data: steps }, { data: checks }, { data: template }] = await Promise.all([
-      supabase.from("routine_steps").select("id, position, target_time, essential, routine_step_members (member_id)").eq("template_id", templateId),
-      supabase.from("routine_checks").select("step_id").eq("member_id", memberId).eq("check_date", date),
+      supabase.from("routine_steps").select("id, position, target_time, essential").eq("template_id", templateId),
+      owner ? ticks.eq("member_id", owner) : ticks.is("member_id", null),
       supabase.from("routine_templates").select("name").eq("id", templateId).maybeSingle(),
     ]);
-    // Only this person's own steps count in a shared routine.
-    const routineSteps = stepsForMember(
-      (steps ?? []).map(({ routine_step_members, ...step }) => ({ ...step, member_ids: (routine_step_members ?? []).map((m) => m.member_id) })),
-      memberId,
-    );
+    const routineSteps = steps ?? [];
     const ids = new Set(routineSteps.map((s) => s.id));
     const done = new Set((checks ?? []).map((c) => c.step_id).filter((id) => ids.has(id)));
     const details = { member_id: memberId, date, name: template?.name ?? "" };
@@ -141,11 +142,21 @@ export async function tickSteps(formData: FormData) {
   if (stepIds.length === 0) redirect(returnPath(formData));
 
   const supabase = await createClient();
-  const { error } = await supabase.from("routine_checks").upsert(
-    stepIds.map((step_id) => ({ household_id: household.id, member_id: memberId, step_id, check_date: date })),
-    { onConflict: "member_id,step_id,check_date", ignoreDuplicates: true },
-  );
-  if (error) back(formData, "error", error.message);
+  if (await isTogether(templateId)) {
+    // Shared ticks: add the ones that aren't there yet.
+    const { data: have } = await supabase.from("routine_checks").select("step_id").is("member_id", null).eq("check_date", date).in("step_id", stepIds);
+    const missing = stepIds.filter((id) => !(have ?? []).some((c) => c.step_id === id));
+    if (missing.length > 0) {
+      const { error } = await supabase.from("routine_checks").insert(missing.map((step_id) => ({ household_id: household.id, member_id: null, step_id, check_date: date })));
+      if (error) back(formData, "error", error.message);
+    }
+  } else {
+    const { error } = await supabase.from("routine_checks").upsert(
+      stepIds.map((step_id) => ({ household_id: household.id, member_id: memberId, step_id, check_date: date })),
+      { onConflict: "member_id,step_id,check_date", ignoreDuplicates: true },
+    );
+    if (error) back(formData, "error", error.message);
+  }
   const { data: template } = await supabase.from("routine_templates").select("name").eq("id", templateId).maybeSingle();
   await log(household.id, "routine_done", "routine", templateId, { member_id: memberId, date, name: template?.name ?? "" });
   refresh();
@@ -160,8 +171,10 @@ export async function endRoutine(formData: FormData) {
   const reopen = text(formData, "reopen") === "true";
   if (!isLocalDate(date)) back(formData, "error", "That date doesn't look right.");
   const supabase = await createClient();
+  // A Together routine ended by anyone is ended for everyone, so opening it again clears every end.
+  const ends = supabase.from("routine_ends").delete().eq("template_id", templateId).eq("end_date", date);
   const { error } = reopen
-    ? await supabase.from("routine_ends").delete().eq("member_id", memberId).eq("template_id", templateId).eq("end_date", date)
+    ? await ((await isTogether(templateId)) ? ends : ends.eq("member_id", memberId))
     : await supabase
         .from("routine_ends")
         .upsert({ household_id: household.id, member_id: memberId, template_id: templateId, end_date: date }, { onConflict: "member_id,template_id,end_date" });

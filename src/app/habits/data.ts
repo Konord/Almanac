@@ -16,7 +16,7 @@ import {
   type HabitRule,
   type HabitStats,
 } from "@/lib/habits";
-import { assignmentsForDay, stepsForMember } from "@/lib/routines";
+import { assignmentsForDay } from "@/lib/routines";
 import { addDays, type LocalDate } from "@/lib/time";
 import { loadBreaks, loadEventDays, loadRoutines, type RoutineMember } from "../routines/data";
 
@@ -95,7 +95,8 @@ export async function loadHabitRows(from: LocalDate, to: LocalDate, today: Local
   const keep = (key: string) => !only || only === key;
 
   // --- From routines -------------------------------------------------------
-  const ticked = new Set((checks.data ?? []).map((c) => `${c.member_id}:${c.step_id}:${c.check_date}`));
+  // A Together routine's ticks have no member: they count for everyone on it.
+  const ticked = new Set((checks.data ?? []).map((c) => `${c.member_id ?? "together"}:${c.step_id}:${c.check_date}`));
   const survival = new Set((days.data ?? []).filter((d) => d.energy_mode === "survival").map((d) => d.date));
   const rangeData = { ...data, overrides: overrides.data ?? [], breaks, eventDays };
   const templates = data.templates.filter((t) => !t.is_template);
@@ -117,7 +118,7 @@ export async function loadHabitRows(from: LocalDate, to: LocalDate, today: Local
         {
           date,
           scheduled: templateIds.some((t) => onByDate.get(date)?.has(t)),
-          done: stepIds.some((id) => ticked.has(`${member.id}:${id}:${date}`)),
+          done: stepIds.some((id) => ticked.has(`${member.id}:${id}:${date}`) || ticked.has(`together:${id}:${date}`)),
           survival: survival.has(date),
         },
         since,
@@ -129,7 +130,7 @@ export async function loadHabitRows(from: LocalDate, to: LocalDate, today: Local
     for (const template of mine.filter((t) => t.habit_since)) {
       const key = habitKey("r", template.id, member.id);
       if (!keep(key)) continue;
-      const steps = stepsForMember(data.steps.filter((s) => s.template_id === template.id), member.id);
+      const steps = data.steps.filter((s) => s.template_id === template.id);
       if (steps.length === 0) continue;
       const since = template.habit_since!;
       const dayOf = (date: LocalDate) => combineDays(steps.map((s) => stepDay([s.id], [template.id], since, date)));
@@ -139,7 +140,7 @@ export async function loadHabitRows(from: LocalDate, to: LocalDate, today: Local
     // Single steps, one habit per name for this person across their routines.
     const groups = new Map<string, { name: string; icon: string | null; stepIds: string[]; templateIds: string[]; since: LocalDate }>();
     for (const template of mine) {
-      for (const step of stepsForMember(data.steps.filter((s) => s.template_id === template.id && s.habit_since), member.id)) {
+      for (const step of data.steps.filter((s) => s.template_id === template.id && s.habit_since)) {
         const k = stepKey(step.text);
         const g = groups.get(k) ?? { name: step.text.trim(), icon: step.icon, stepIds: [], templateIds: [], since: step.habit_since! };
         g.stepIds.push(step.id);
