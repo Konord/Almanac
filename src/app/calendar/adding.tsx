@@ -139,6 +139,8 @@ export function QuickAddSheet({
     <Sheet title="Add an event" closeHref={closeHref} floating scrim={false} side={side}>
       {/* A new template remounts the form so its fields start from the template. */}
       <form id="add-event" key={pending.templateId ?? "blank"} action={addEvent} className="group flex min-h-0 flex-col">
+        {/* Enter in a field presses the form's first button: this hidden one, so Enter always adds the event (not a template or a heads-up button). */}
+        <button type="submit" hidden tabIndex={-1} aria-hidden />
         <input type="hidden" name="returnTo" value={returnTo} />
         <input type="hidden" name="returnPath" value={returnPath} />
         <EventCardFields

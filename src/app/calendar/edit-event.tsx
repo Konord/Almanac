@@ -171,6 +171,8 @@ function EditEventPanel({
   return (
     <>
       <form id="edit-event" action={updateEvent} className="group flex min-h-0 flex-col">
+        {/* Enter in a field presses the form's first button: this hidden one, so Enter always saves the event (not a template or a heads-up button). */}
+        <button type="submit" hidden tabIndex={-1} aria-hidden />
         <input type="hidden" name="id" value={event.id} />
         {back}
         <EventCardFields
