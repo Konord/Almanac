@@ -7,7 +7,7 @@
  * another main. Sides picked often with that main before come first.
  */
 
-export type DishLike = { id: string; name: string; role: "main" | "side"; tags: string[]; is_backup?: boolean };
+export type DishLike = { id: string; name: string; role: "main" | "side"; tags: string[] };
 
 /** A dish on a planned meal, as the Planner keeps it. */
 export type DraftDish = {
@@ -30,9 +30,9 @@ export function mainDish(dishes: { recipeId: string | null }[]): string | null {
   return dishes.find((d) => d.recipeId !== null)?.recipeId ?? null;
 }
 
-/** The mains to offer under a tag (every main for null), backups left out, by name. */
+/** The mains to offer under a tag (every main for null), by name. */
 export function mainsUnder<D extends DishLike>(dishes: D[], tagId: string | null): D[] {
-  return dishes.filter((d) => !d.is_backup && d.role === "main" && (tagId === null || d.tags.includes(tagId))).toSorted((a, b) => a.name.localeCompare(b.name));
+  return dishes.filter((d) => d.role === "main" && (tagId === null || d.tags.includes(tagId))).toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
@@ -52,12 +52,12 @@ export function pairCounts(plates: string[][]): PairCounts {
 
 /**
  * The dishes to add on top of a main, of one role: the ones picked with
- * it most often first, then the rest by name. Backups are left out.
+ * it most often first, then the rest by name.
  */
 export function forAdding<D extends DishLike>(dishes: D[], role: "main" | "side", main: string | null, pairs: PairCounts): D[] {
   const with_ = (main && pairs[main]) || {};
   return dishes
-    .filter((d) => !d.is_backup && d.role === role)
+    .filter((d) => d.role === role)
     .toSorted((a, b) => (with_[b.id] ?? 0) - (with_[a.id] ?? 0) || a.name.localeCompare(b.name));
 }
 

@@ -47,7 +47,7 @@ async function Library({ searchParams }: { searchParams: PageProps<"/meals/libra
   const basics = await loadMealBasics();
   const p = (k: string) => firstParam(params[k]);
 
-  const dishes = basics.recipes.filter((r) => !r.is_backup);
+  const dishes = basics.recipes;
   const tags = basics.categories.filter((c) => !c.is_leftovers);
   const showParam = p("show") ?? ALL;
   const tag = tags.find((t) => t.id === showParam);
@@ -71,7 +71,7 @@ async function Library({ searchParams }: { searchParams: PageProps<"/meals/libra
 
   return (
     <>
-      <MealsHeader tab="library" error={p("error")} message={p("message")}>
+      <MealsHeader error={p("error")} message={p("message")}>
         <ActionLink href={here({ add: "type" })} scroll={false}>
           Add a dish
         </ActionLink>

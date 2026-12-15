@@ -3,7 +3,7 @@
 import { useLinkStatus } from "next/link";
 
 /*
- * Inside a tab link (Agenda | Week | Month, Menu | Dishes | Backups…): the
+ * Inside a tab link (Agenda | Week | Month, Mains | Sides…): the
  * moment it is tapped, the tab takes the selected look, before the next
  * page has arrived (UI audit H2, 2026-11-21). Always drawn, only its
  * opacity changes, so nothing shifts.

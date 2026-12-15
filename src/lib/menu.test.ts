@@ -9,10 +9,9 @@ const dishes = [
   { id: "mash", name: "Mashed potatoes", role: "side" as const, tags: [] },
   { id: "carrot", name: "Glazed carrots", role: "side" as const, tags: [] },
   { id: "corn", name: "Corn", role: "side" as const, tags: [] },
-  { id: "chili", name: "Chili", role: "main" as const, tags: ["meat"], is_backup: true },
 ];
 
-test("the picker shows mains under a tag, by name, never backups", () => {
+test("the picker shows mains under a tag, by name", () => {
   assert.deepEqual(mainsUnder(dishes, "meat").map((d) => d.id), ["pork", "chicken"]);
   assert.deepEqual(mainsUnder(dishes, null).map((d) => d.id), ["tacos", "pork", "chicken"]);
   assert.deepEqual(mainsUnder(dishes, "pasta"), []);

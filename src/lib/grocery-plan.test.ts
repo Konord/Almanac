@@ -57,9 +57,8 @@ test("items already ticked or cleared this week aren't put back", () => {
   );
 });
 
-test("backup dishes and nothing planned give no lines", () => {
+test("nothing planned gives no lines", () => {
   assert.deepEqual(planGroceryLines([], ingredients), []);
-  assert.deepEqual(planGroceryLines([{ recipeId: "tacos", name: "Beef tacos", batches: 1, day: "Wed", isBackup: true }], ingredients), []);
 });
 
 test("mixed units stay as parts with no single amount", () => {

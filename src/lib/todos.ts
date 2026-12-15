@@ -96,7 +96,6 @@ export const FEATURE_LINKS = [
   { path: "/review", label: "Planner" },
   { path: "/meals", label: "Meals" },
   { path: "/meals/groceries", label: "Grocery list" },
-  { path: "/meals/backups", label: "Backup meals" },
   { path: "/chores", label: "Chores" },
   { path: "/routines", label: "Routines" },
   { path: "/calendar", label: "Calendar" },

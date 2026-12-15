@@ -11,13 +11,12 @@ import { addUp, type Measures, type NeedPart } from "./units.ts";
  *   - Every planned dish's ingredients, times its batches, added together
  *     by item ("Onions: 3"). Each line keeps its parts, so a combined line
  *     can show which meals it's for.
- *   - Backup dishes are left out: they come from what's on hand.
  *   - Items already ticked off or cleared this week (`done`) are left out,
  *     so saving again doesn't put them back.
  */
 
 /** A dish planned on a day of the week. */
-export type PlannedDish = { recipeId: string; name: string; batches: number; day: string; isBackup?: boolean };
+export type PlannedDish = { recipeId: string; name: string; batches: number; day: string };
 /** One ingredient of a dish. */
 export type PlanIngredient = { recipe_id: string; item_id: string; amount: number | null; unit: string | null };
 
@@ -43,7 +42,6 @@ export function planGroceryLines(
   const partsOf = new Map<string, NeedPart[]>();
   const mealsOf = new Map<string, string[]>();
   for (const dish of planned) {
-    if (dish.isBackup) continue;
     for (const ing of ingredients) {
       if (ing.recipe_id !== dish.recipeId || done.has(ing.item_id)) continue;
       const amount = batchAmount(ing.amount, dish.batches);

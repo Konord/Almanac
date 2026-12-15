@@ -31,7 +31,6 @@ export type ReviewDish = {
   role: "main" | "side";
   /** Its tags (Tacos, Meat & potatoes…): the picker's filters. */
   tags: string[];
-  is_backup: boolean;
   serves: number;
 };
 
@@ -197,7 +196,6 @@ export async function loadReview(household: Household, week: LocalDate, today: L
       icon: r.icon,
       role: r.role,
       tags: r.category_ids,
-      is_backup: r.is_backup,
       serves: r.serves,
     })),
     pairs: pairCounts(plates),

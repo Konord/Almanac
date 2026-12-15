@@ -29,7 +29,6 @@ export type Recipe = {
   serves: number;
   hands_on_minutes: number | null;
   total_minutes: number | null;
-  is_backup: boolean;
   notes: string | null;
   source_url: string | null;
   last_cooked_on: LocalDate | null;
@@ -83,17 +82,7 @@ export type StepHelper = {
   label: string | null;
 };
 export type Step = { id: string; recipe_id: string; position: number; text: string; helpers: StepHelper[] };
-export type BackupPart = {
-  id: string;
-  recipe_id: string;
-  item_id: string;
-  uses: number;
-  on_hand: number;
-  keep_at_least: number;
-  position: number;
-};
-
-const RECIPE_COLUMNS = "id, name, icon, serves, hands_on_minutes, total_minutes, is_backup, notes, source_url, last_cooked_on, role";
+const RECIPE_COLUMNS = "id, name, icon, serves, hands_on_minutes, total_minutes, notes, source_url, last_cooked_on, role";
 
 /** Meal times, tags, dishes and the family: what every Meals screen needs. */
 export async function loadMealBasics() {
@@ -197,19 +186,6 @@ export async function loadItems(): Promise<Item[]> {
   const { data, error } = await supabase.from("items").select("id, name, icon, aisle").order("name");
   if (error) throw error;
   return data ?? [];
-}
-
-export async function loadBackupParts(): Promise<BackupPart[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("backup_parts").select("id, recipe_id, item_id, uses, on_hand, keep_at_least, position").order("position");
-  if (error) throw error;
-  return (data ?? []).map((p) => ({ ...p, uses: Number(p.uses), on_hand: Number(p.on_hand), keep_at_least: Number(p.keep_at_least) }));
-}
-
-/** How many times a backup meal can be made from the parts on hand. */
-export function readyCount(parts: BackupPart[]): number {
-  if (parts.length === 0) return 0;
-  return Math.min(...parts.map((p) => Math.floor(p.on_hand / p.uses + 1e-9)));
 }
 
 /** A day's energy mode (normal if nobody set it). */

@@ -33,5 +33,5 @@ export async function addQuickDish(input: { name: string; role: "main" | "side";
   }
   await supabase.from("activity_log").insert({ household_id: household.id, action: "dish_added", target_type: "recipe", target_id: data.id, details: { name, from: "review" } });
   revalidatePath("/", "layout");
-  return { ok: true, dish: { id: data.id, name, icon: null, role, tags, is_backup: false, serves: data.serves } };
+  return { ok: true, dish: { id: data.id, name, icon: null, role, tags, serves: data.serves } };
 }
