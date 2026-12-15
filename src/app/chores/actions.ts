@@ -138,7 +138,8 @@ export async function addTodo(formData: FormData) {
   const { error } = await supabase.from("task_instances").insert({ ...todo, list_id: listId, household_id: household.id });
   if (error) back(formData, "error", error.message);
   refresh();
-  back(formData, "message", `Added "${todo.title}".`);
+  // No message: the row appearing, changing or going is the sign (Connor, 2026-12-15).
+  redirect(returnPath(formData));
 }
 
 export async function updateTodo(formData: FormData) {
@@ -159,7 +160,8 @@ export async function updateTodo(formData: FormData) {
     .not("list_id", "is", null);
   if (error) back(formData, "error", error.message);
   refresh();
-  back(formData, "message", `Saved "${todo.title}".`);
+  // No message: the row appearing, changing or going is the sign (Connor, 2026-12-15).
+  redirect(returnPath(formData));
 }
 
 /** Ticks a to-do off, or back on if it was already done. */
@@ -231,7 +233,8 @@ export async function removeTodo(formData: FormData) {
     .is("template_id", null);
   if (error) back(formData, "error", error.message);
   refresh();
-  back(formData, "message", "Removed the to-do.");
+  // No message: the row appearing, changing or going is the sign (Connor, 2026-12-15).
+  redirect(returnPath(formData));
 }
 
 /** Clears the done to-dos off a list. */

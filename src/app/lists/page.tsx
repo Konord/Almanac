@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { FitList } from "@/components/fit-list";
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr";
-import { ActionLink, AppFrame, Button, Card, Emoji, Input, Notice, ScreenHeader, Select, SoftLink, firstParam, LoadingOutline } from "@/components/ui";
+import { FloatingNotice } from "@/components/floating-notice";
+import { ActionLink, AppFrame, Button, Card, Emoji, Input, ScreenHeader, Select, SoftLink, firstParam, LoadingOutline } from "@/components/ui";
 import { Sheet } from "@/components/sheet";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { DayField, TimeField } from "@/components/touch-pickers";
@@ -81,8 +82,8 @@ async function Lists({ searchParams }: { searchParams: PageProps<"/lists">["sear
     <>
       <ScreenHeader title="Lists" action={<ActionLink href={here("&newList=1")}>New list</ActionLink>} />
 
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {message ? <Notice tone="success">{message}</Notice> : null}
+      {/* Floating, so the lists don't shrink and re-page (Connor, 2026-12-15). Adding a to-do shows no message. */}
+      {error ? <FloatingNotice key={error} tone="error">{error}</FloatingNotice> : message ? <FloatingNotice key={message} tone="success">{message}</FloatingNotice> : null}
 
       {/* Master–detail (Glance mock): the lists on the left, the one picked in the middle. */}
       <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[22rem_minmax(0,1fr)]">

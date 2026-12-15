@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { CaretLeft, CaretRight, Plus, X } from "@phosphor-icons/react/dist/ssr";
-import { ActionLink, AppFrame, HolidayColoursHere, IconLink, Notice, ScreenHeader, Segmented, firstParam, LoadingOutline } from "@/components/ui";
+import { FloatingNotice } from "@/components/floating-notice";
+import { ActionLink, AppFrame, HolidayColoursHere, IconLink, ScreenHeader, Segmented, firstParam, LoadingOutline } from "@/components/ui";
 import { RememberDisplay } from "@/components/remember-display";
 import { WallRefresh } from "@/components/wall-refresh";
 import { addMonths, dayOfWeek, daysWithPanel, firstOfMonth, monthGridDays, rollingWeekDays, weekDays } from "@/lib/calendar-layout";
@@ -101,7 +102,6 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
   const step = (n: number) =>
     view === "week" ? addDays(anchor, 7 * n) : rolling ? firstOfMonth(anchor, n) : addMonths(anchor, n);
   const error = firstParam(params.error);
-  const message = firstParam(params.message);
 
   // The Today panel on the left: what's still to come today, soonest first.
   const panelPrefs = await readPanelPrefs();
@@ -182,12 +182,8 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
             }
           />
         {/* No "tap a day" bar while adding (Connor, 2026-11-16): Add turns into Stop, and the days light up under a finger or the mouse. */}
-        {error || message ? (
-          <div className="flex shrink-0 flex-col gap-2">
-            {error ? <Notice tone="error">{error}</Notice> : null}
-            {message ? <Notice tone="success">{message}</Notice> : null}
-          </div>
-        ) : null}
+        {/* Errors float over the screen; adds and ticks show no message, the change itself is the sign (Connor, 2026-12-15). */}
+        {error ? <FloatingNotice key={error} tone="error">{error}</FloatingNotice> : null}
         <DailyListDrawer
           initialOpen={panelOpen}
           closeOnTap={view === "month"}

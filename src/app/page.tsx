@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { CaretLeft, CaretRight, Plus } from "@phosphor-icons/react/dist/ssr";
-import { AppFrame, HolidayColoursHere, IconLink, Notice, ScreenHeader, ActionLink, Segmented, firstParam, LoadingOutline } from "@/components/ui";
+import { FloatingNotice } from "@/components/floating-notice";
+import { AppFrame, HolidayColoursHere, IconLink, ScreenHeader, ActionLink, Segmented, firstParam, LoadingOutline } from "@/components/ui";
 import { holidayHero } from "@/lib/holiday-theme";
 import { specialLabel } from "@/lib/holidays";
 import { RememberDisplay } from "@/components/remember-display";
@@ -105,7 +106,6 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   const hero = holidayHero(todaySpecials, household.settings.holidayThemes);
 
   const error = firstParam(params.error);
-  const message = firstParam(params.message);
   const { pending, templateHref } = readAdding(params, household.settings, members, templates, "/");
   const addReturn = isToday ? "" : `date=${day}`;
   const openRoutine = firstParam(params.routine) ?? "";
@@ -307,8 +307,8 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
         }
       />
 
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {message ? <Notice tone="success">{message}</Notice> : null}
+      {/* Errors float over the screen; adds and ticks show no message, the row itself is the sign (Connor, 2026-12-15). */}
+      {error ? <FloatingNotice key={error} tone="error">{error}</FloatingNotice> : null}
 
       <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_36rem]">
         <AgendaFit className="flex min-h-[30rem] min-w-0 flex-col gap-4 overflow-hidden rounded-[var(--radius-card)] bg-board px-[1.4rem] py-5 shadow-raised lg:min-h-0">
