@@ -67,8 +67,13 @@ export function RoutineChecklist({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2.5 pt-1">
         <ColourDot colour={member.colour} />
+        {/* The name opens the routine in the Routine Manager, like a list's name opens its list (Connor, 2026-12-16). */}
         <h2 className="min-w-0 flex-1 truncate text-xl font-extrabold text-ink">
-          {template.name} <span className="font-bold text-ink-muted">· {member.name}</span>
+          <Link href={`/routines?open=${template.id}&member=${member.id}`} aria-label={`Edit ${template.name}`} className="flex min-h-12 items-center truncate">
+            <span className="truncate">
+              {template.name} <span className="font-bold text-ink-muted">· {template.together ? "Together" : member.name}</span>
+            </span>
+          </Link>
         </h2>
         {close ?? (
           <Link href={closeHref} aria-label="Close the routine" className="flex size-[var(--touch-target)] shrink-0 items-center justify-center rounded-full bg-rail text-ink">

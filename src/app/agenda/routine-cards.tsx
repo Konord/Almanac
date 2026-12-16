@@ -29,6 +29,8 @@ export type AgendaRoutineCard = {
   /** One checklist for everyone on it. */
   together: boolean;
   colours: string[];
+  /** The routine in the Routine Manager (tapping its name). */
+  editHref: string;
   /** A chip per person (one chip for a Together routine): tap to open the checklist. */
   chips: { key: string; label: string; colours: string[]; href: string; done: boolean; count: string }[];
 };
@@ -63,7 +65,8 @@ function RoutineTile({ card, squeezed }: { card: AgendaRoutineCard; squeezed: bo
         <span className={`block text-[1.125rem] font-semibold ${faded ? "text-ink-muted" : "text-ink-soft"}`}>until {card.until}</span>
       </span>
       <Emoji emoji={card.emoji} className={`${squeezed ? "size-11" : "size-13"} ${faded ? "opacity-65" : ""}`} />
-      <span className="min-w-0">
+      {/* The name and steps open the routine for editing; the chips open a checklist (Connor, 2026-12-16). */}
+      <Link href={card.editHref} aria-label={`Edit ${card.title}`} className="min-w-0">
         <span className={`line-clamp-2 font-hand text-[1.625rem] leading-[1.15] ${faded ? "text-ink-muted" : "text-ink"}`} style={faded ? undefined : { color: ink }}>
           {card.title}
         </span>
@@ -73,7 +76,7 @@ function RoutineTile({ card, squeezed }: { card: AgendaRoutineCard; squeezed: bo
             {card.steps}
           </span>
         ) : null}
-      </span>
+      </Link>
       <span className={squeezed ? "flex flex-col items-end gap-2" : "flex max-w-[14rem] flex-wrap justify-end gap-2"}>
         {card.chips.map((p) => (
           <Link

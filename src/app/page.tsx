@@ -270,6 +270,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
         return {
           key: g.key,
           startMin,
+          editHref: `/routines?open=${g.template.id}&member=${first.member.id}`,
           title: g.template.name,
           emoji: first.routine.progress.next?.icon ?? first.routine.steps[0]?.icon ?? "✨",
           start: clock(startMin),
