@@ -85,7 +85,10 @@ export function RoutineManager({
   weekStartsOn,
   today,
   locale,
+  open = null,
 }: {
+  /** A routine to open in the editor, and the kind of day to show it on (from `?open=`). */
+  open?: { id: string; view: string | null } | null;
   initial: ManagerDraft;
   members: ManagerMember[];
   dayTypes: ManagerDayType[];
@@ -108,8 +111,9 @@ export function RoutineManager({
   /** The kind of day on screen (by name: each person has their own copy of it). */
   const [view, setView] = useState(dayNames[0] ?? "");
   useEffect(() => {
-    const id = recall(SELECTED_KEY);
-    const saved = recall(VIEW_KEY);
+    // A routine asked for in the address wins over the one open last time.
+    const id = open?.id ?? recall(SELECTED_KEY);
+    const saved = open?.view ? `day:${open.view}` : recall(VIEW_KEY);
     /* eslint-disable react-hooks/set-state-in-effect -- restoring what this browser remembered, once, after the first render */
     if (id && (initial.routines.some((r) => r.id === id) || initial.meals.some((m) => m.id === id))) setSelected(id);
     if (saved?.startsWith("day:") && dayNames.includes(saved.slice(4))) setView(saved.slice(4));
