@@ -20,7 +20,8 @@ export function paintingLabel(file: string): PaintingLabel {
   }
   const dash = rest.indexOf(" - ");
   if (dash > 0) {
-    const artist = rest.slice(0, dash).trim();
+    // Two painters (the "&" can't go in a file name, so they're two spaces apart).
+    const artist = rest.slice(0, dash).trim().replace(/\s{2,}/g, " and ");
     // A title can have its own " - " (a book, then the plate): show it as an en dash.
     const title = rest.slice(dash + 3).trim().replace(/ - /g, " – ");
     if (artist && title) return { title, artist, year };

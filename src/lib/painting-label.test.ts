@@ -21,3 +21,7 @@ test("stories split at blank lines, and the file sits beside the picture", () =>
   assert.deepEqual(storyParagraphs("\uFEFFOne line\nwraps here.\r\n\r\nTwo.\n\n\n"), ["One line wraps here.", "Two."]);
   assert.equal(storyFile("General/A - B (1900).jpg"), "General/A - B (1900).txt");
 });
+
+test("two painters are two spaces apart in the file name", () => {
+  assert.equal(paintingLabel("General/Francesco Guardi  Giovanni Antonio Guardi - Erminia and the Shepherds (1750-1755).jpg").artist, "Francesco Guardi and Giovanni Antonio Guardi");
+});
