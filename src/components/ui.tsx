@@ -70,6 +70,7 @@ export function AppFrame({ section, children }: { section: Section; children: Re
 export function ScreenHeader({
   title,
   sub,
+  subLines,
   hero,
   nav,
   tabs,
@@ -83,6 +84,8 @@ export function ScreenHeader({
   middle?: ReactNode;
   title: ReactNode;
   sub?: ReactNode;
+  /** Two short lines beside the title instead of `sub`, for long titles (a holiday's name). */
+  subLines?: [string, string];
   /** A holiday's big picture, before the title. */
   hero?: string | null;
   nav?: ReactNode;
@@ -97,8 +100,19 @@ export function ScreenHeader({
     <header className="flex shrink-0 flex-wrap items-center gap-x-[1.15rem] gap-y-2 lg:h-28 lg:max-h-28 lg:flex-nowrap">
       <div className={`${middle ? "" : "mr-auto"} flex min-w-0 items-baseline gap-[0.8rem] overflow-hidden`}>
         {hero ? <Emoji emoji={hero} className="size-14 self-center drop-shadow-[0_0.15rem_0.4rem_rgba(0,0,0,0.3)] lg:size-24" /> : null}
-        <h1 className="shrink-0 pb-[0.06em] text-[3.5rem] leading-[0.9] font-extrabold tracking-[-0.045em] text-title lg:text-[6.75rem]">{title}</h1>
-        {sub && sub !== title ? <span className="tabular min-w-0 truncate text-2xl leading-none font-bold tracking-[-0.02em] whitespace-nowrap text-title-soft lg:text-[2rem]">{sub}</span> : null}
+        <h1
+          className="shrink-0 pb-[0.06em] text-[3.5rem] leading-[0.9] font-extrabold tracking-[-0.045em] text-title lg:text-[length:var(--title-size,6.75rem)]"
+          // A holiday's name is longer than a weekday: it shrinks with its length so the date beside it shows whole.
+          style={hero && typeof title === "string" ? ({ "--title-size": `${Math.min(6.75, Math.max(4.5, 70 / title.length))}rem` } as CSSProperties) : undefined}
+        >
+          {title}
+        </h1>
+        {subLines ? (
+          <span className="tabular flex min-w-0 flex-col gap-[0.35rem] self-center text-2xl leading-none font-bold tracking-[-0.02em] whitespace-nowrap text-title-soft lg:text-[2rem]">
+            <span className="truncate">{subLines[0]}</span>
+            <span className="truncate">{subLines[1]}</span>
+          </span>
+        ) : sub && sub !== title ? <span className="tabular min-w-0 truncate text-2xl leading-none font-bold tracking-[-0.02em] whitespace-nowrap text-title-soft lg:text-[2rem]">{sub}</span> : null}
       </div>
       {middle ? <div className="flex min-w-0 flex-1 items-center justify-start gap-[0.6rem]">{middle}</div> : null}
       {children ? <div className="flex min-w-0 items-center gap-[0.6rem]">{children}</div> : null}

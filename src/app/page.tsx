@@ -317,7 +317,9 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
       <RefreshAt times={endsAhead} />
       <ScreenHeader
         title={hero ? hero.title : weekday}
-        sub={hero ? `${weekday}, ${monthDay}` : monthDay}
+        sub={monthDay}
+        // A holiday's name is long, so the weekday and date stack beside it instead of being cut off.
+        subLines={hero ? [weekday, monthDay] : undefined}
         hero={hero?.emoji}
         weather
         nav={
@@ -392,6 +394,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
           returnTo={here}
           date={day}
           day
+          mealsShown
           autoRoutine={
             isToday && !routineOpen && !pending
               ? {

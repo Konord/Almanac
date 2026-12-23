@@ -1,3 +1,4 @@
+import { PAST_DAY_WASH } from "@/lib/holiday-theme";
 import Link from "next/link";
 import { Emoji, HandText } from "@/components/ui";
 import { EVERYONE_COLOUR } from "@/lib/colours";
@@ -242,7 +243,7 @@ export function MonthView({
                   : isToday
                   ? "color-mix(in srgb, var(--color-now) 1.5%, var(--color-board))"
                   : past || other
-                    ? "color-mix(in srgb, var(--color-rail) 60%, var(--color-board))"
+                    ? PAST_DAY_WASH
                     : "var(--color-board)",
               }}
             >

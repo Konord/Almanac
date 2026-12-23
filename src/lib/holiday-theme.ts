@@ -111,3 +111,10 @@ export function holidayHero(specials: readonly HolidayToday[], enabled: boolean)
   const theme = themeFor(holiday.name);
   return { title: holiday.name, emoji: holiday.icon ?? (theme ? HOLIDAY_THEMES[theme].emoji : null), theme };
 }
+
+/**
+ * The faint grey of days already gone on Week and Month. Mixed from the panel
+ * colour, not the rail: on a holiday the rail turns dark (deep pine at
+ * Christmas) and past days went murky. The panel stays light in every theme.
+ */
+export const PAST_DAY_WASH = "color-mix(in srgb, var(--color-panel) 30%, var(--color-board))";
