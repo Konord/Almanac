@@ -14,6 +14,8 @@ import { shortClockTime, untilText } from "@/lib/time-text";
 import { loadCalendar, rangeOf } from "./calendar/data";
 import type { CalendarItem } from "./calendar/types";
 import { loadSpecialDays } from "./holidays/data";
+import { choiceStatus, loadHealthLogs, loadSick, loadTrackers } from "./habits/health-data";
+import { nextDoseOf } from "@/lib/health";
 import { loadRoutines } from "./routines/data";
 import { loadMealBasics, loadMeals } from "./meals/data";
 import { cookHref, placeTodayMeals } from "./meals/today";
@@ -205,7 +207,35 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   // birthdays in the family's handwriting, and a holiday (printed) when
   // holiday themes are off. Kinds of day ("Weekday") and days off stay with
   // routines, not here. "Plan the week" still shows on the Planner's day.
+  // Who's sick, one chip each, with the soonest "OK at" (Connor, 2026-12-23). Today only.
+  const sickChips: AllDayChip[] = [];
+  if (isToday) {
+    const { trackers } = await loadTrackers();
+    if (trackers.length > 0) {
+      const logs = await loadHealthLogs(zonedToUtc(addDays(today, -2), "00:00", timeZone), new Date(now.getTime() + 60_000));
+      const dayStart = zonedToUtc(today, "00:00", timeZone);
+      for (const s of await loadSick(logs, now)) {
+        const member = members.find((m) => m.id === s.memberId);
+        if (!member) continue;
+        const medicines = trackers
+          .filter((t) => t.kind === "medicine" && t.member_ids.includes(member.id))
+          .flatMap((t) => t.choices)
+          .filter((c) => logs.some((l) => l.member_id === member.id && l.choice_id === c.id))
+          .map((c) => ({ name: c.name, next: choiceStatus(c, member.id, logs, now, dayStart).next }));
+        const next = nextDoseOf(medicines);
+        sickChips.push({
+          key: `sick:${member.id}`,
+          label: next ? `${member.name} · ${next.name} at ${time(next.next!.toISOString())}` : `${member.name} · sick`,
+          emoji: "🤒",
+          printed: true,
+          colours: coloursOf([member.id]),
+          href: "/habits/health",
+        });
+      }
+    }
+  }
   const chips: AllDayChip[] = [
+    ...sickChips,
     ...(reviewNow ? [{ key: "review", label: "Plan the week", emoji: "📋", printed: true, colours: [], href: "/review" }] : []),
     ...todaySpecials
       .filter((s) => s.kind === "holiday" && !(hero && s.name === hero.title))

@@ -30,7 +30,7 @@ import { shortClockTime } from "@/lib/time-text";
 import { HabitsBox } from "./habits-box";
 import { HealthBox } from "./health-box";
 import { SpotifyBox } from "./spotify-box";
-import { loadHealthLogs, loadTrackers } from "../habits/health-data";
+import { loadHealthLogs, loadSick, loadTrackers } from "../habits/health-data";
 import { FitList } from "@/components/fit-list";
 import { ListRow, type SwipeAction } from "@/components/list-row";
 import { putOffToTomorrow, swapChore } from "./row-actions";
@@ -766,11 +766,13 @@ async function HealthPanelBox({ household, today }: { household: Household; toda
   const { trackers, members } = await loadTrackers();
   if (trackers.length === 0) return null;
   const logs = await loadHealthLogs(zonedToUtc(addDays(today, -2), "00:00", timeZone), new Date(now.getTime() + 60_000));
+  const sick = await loadSick(logs, now);
   return (
     <HealthBox
       trackers={trackers}
       members={members}
       logs={logs}
+      sick={sick}
       now={now.toISOString()}
       dayStart={zonedToUtc(today, "00:00", timeZone).toISOString()}
       locale={locale}

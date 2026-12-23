@@ -66,3 +66,24 @@ export function readingText(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "";
   return (Math.round(value * 10) / 10).toString();
 }
+
+/** A sick day ends by itself this long after the person's last health entry (or its start). */
+export const SICK_QUIET_HOURS = 24;
+
+/**
+ * Still sick (Connor, 2026-12-23: sick days start only with a tap): the
+ * sick day is open, and something was logged for them (or it started) in
+ * the last SICK_QUIET_HOURS.
+ */
+export function stillSick(startedAt: Date, lastEntry: Date | null, now: Date): boolean {
+  const latest = lastEntry && lastEntry > startedAt ? lastEntry : startedAt;
+  return now.getTime() - latest.getTime() < SICK_QUIET_HOURS * 3_600_000;
+}
+
+/**
+ * The soonest "OK at" among a sick person's medicines, for the Agenda chip:
+ * the medicine and when, or null when every one is OK now (or none was given).
+ */
+export function nextDoseOf<T extends { name: string; next: Date | null }>(medicines: T[]): T | null {
+  return medicines.filter((m) => m.next !== null).toSorted((a, b) => a.next!.getTime() - b.next!.getTime())[0] ?? null;
+}
