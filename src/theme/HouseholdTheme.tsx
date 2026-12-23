@@ -1,14 +1,14 @@
 import { getHousehold } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
 import { localDateOf } from "@/lib/time";
-import { HOLIDAY_READY_ATTR, HOLIDAY_THEMES, holidayHero } from "@/lib/holiday-theme";
+import { HOLIDAY_READY_ATTR, HOLIDAY_THEMES, themeOn } from "@/lib/holiday-theme";
 import { loadSpecialDays } from "@/app/holidays/data";
 import { brightTheme, colorVariables, SIZE_TOKEN_KEYS, themeToCssVariables, type Theme, type ThemeTokens } from "./tokens";
 
 /**
  * Applies the household's active theme by writing its tokens as CSS
  * variables, plus the handwriting setting and, on Christmas or Halloween
- * (when holiday themes are on), that holiday's colours. If anything is
+ * (when holiday themes are on), the holiday colours for today. If anything is
  * missing it quietly keeps the built-in theme the layout applied.
  */
 export async function HouseholdTheme() {
@@ -27,12 +27,12 @@ export async function HouseholdTheme() {
     rules.push(...cssRules(themeToCssVariables(theme)));
   }
 
-  // A themed holiday today changes the page colours (never the person colours).
+  // A themed holiday (or span, or a family birthday) today changes the page colours, never the person colours.
   const today = localDateOf(new Date(), household.settings.timeZone);
-  const specials = (await loadSpecialDays(today, today)).get(today) ?? [];
-  const hero = holidayHero(specials, household.settings.holidayThemes);
+  const [specialDays, { data: members }] = await Promise.all([loadSpecialDays(today, today), supabase.from("members").select("name")]);
+  const theme = themeOn(today, specialDays.get(today) ?? [], (members ?? []).map((m) => m.name), household.settings.holidayThemes);
   // Only on screens that opted in (see HOLIDAY_READY_ATTR): the others still have content straight on the rail.
-  const holiday = hero?.theme ? cssRules(colorVariables(HOLIDAY_THEMES[hero.theme].colours)) : [];
+  const holiday = theme ? cssRules(colorVariables(HOLIDAY_THEMES[theme].colours)) : [];
 
   // Handwriting off: family-written things use the normal font too.
   if (!household.settings.handwriting) rules.push("--almanac-font-hand: var(--font-sans);");

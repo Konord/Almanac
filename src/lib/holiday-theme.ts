@@ -10,8 +10,16 @@
  * Person colours are never part of a holiday theme, so everyone's things
  * look the same whatever the day.
  *
- * Kept free of other imports so `node --test` can run the tests.
+ * Whole-screen spans (Connor, 2026-12-23): the Christmas look runs from
+ * Dec 24 through New Year's Day, Easter from Good Friday through Easter
+ * Monday. Family Day, Thanksgiving and Halloween get their own colours on
+ * the day, and so does a family member's birthday. No ribbons, no countdown.
+ *
+ * Only imports plain .ts files so `node --test` can run the tests.
  */
+
+import { easterSunday } from "./holidays.ts";
+import { addDays, type LocalDate } from "./time.ts";
 
 /** The colour tokens a holiday may change (see src/theme/tokens.ts). Nothing else. */
 export type HolidayColours = {
@@ -31,7 +39,7 @@ export type HolidayColours = {
   handle: string;
 };
 
-export type HolidayThemeName = "christmas" | "halloween";
+export type HolidayThemeName = "christmas" | "easter" | "familyday" | "thanksgiving" | "halloween" | "birthday";
 
 export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: HolidayColours }> = {
   christmas: {
@@ -50,6 +58,78 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
       now: "#A31D2B",
       nowOnTint: "#A31D2B",
       handle: "#E8E0D0",
+    },
+  },
+  easter: {
+    emoji: "🐣",
+    colours: {
+      rail: "#3A2F57", // deep lilac
+      board: "#FBF9F4",
+      panel: "#F0EBF4",
+      frame: "#E0D8E8",
+      title: "#F7F3FB",
+      titleSoft: "#E3D9F0",
+      primary: "#6B44A3",
+      primaryInk: "#FFFFFF",
+      tabOn: "#6B44A3",
+      tabOnInk: "#FFFFFF",
+      now: "#5E3A93",
+      nowOnTint: "#5E3A93",
+      handle: "#E3D9F0",
+    },
+  },
+  familyday: {
+    emoji: "🏠",
+    colours: {
+      rail: "#17344C", // winter navy
+      board: "#F8FAFB",
+      panel: "#E8EEF2",
+      frame: "#D5DFE6",
+      title: "#F2F6F9",
+      titleSoft: "#D6E3EC",
+      primary: "#1D6583",
+      primaryInk: "#FFFFFF",
+      tabOn: "#1D6583",
+      tabOnInk: "#FFFFFF",
+      now: "#185A75",
+      nowOnTint: "#185A75",
+      handle: "#D6E3EC",
+    },
+  },
+  thanksgiving: {
+    emoji: "🦃",
+    colours: {
+      rail: "#3B2517", // walnut
+      board: "#FBF7F1",
+      panel: "#F1E8DC",
+      frame: "#E2D5C4",
+      title: "#F8F1E6",
+      titleSoft: "#EBDCC5",
+      primary: "#9A4416",
+      primaryInk: "#FFFFFF",
+      tabOn: "#9A4416",
+      tabOnInk: "#FFFFFF",
+      now: "#8A3B12",
+      nowOnTint: "#8A3B12",
+      handle: "#EBDCC5",
+    },
+  },
+  birthday: {
+    emoji: "🎂",
+    colours: {
+      rail: "#4A1A3A", // berry
+      board: "#FCF8F9",
+      panel: "#F4E8EE",
+      frame: "#E8D6DF",
+      title: "#FBF2F6",
+      titleSoft: "#F0D6E3",
+      primary: "#A3295F",
+      primaryInk: "#FFFFFF",
+      tabOn: "#A3295F",
+      tabOnInk: "#FFFFFF",
+      now: "#922454",
+      nowOnTint: "#922454",
+      handle: "#F0D6E3",
     },
   },
   halloween: {
@@ -97,6 +177,28 @@ export function themeFor(name: string): HolidayThemeName | null {
   const n = name.toLowerCase();
   if (/\bchristmas\b/.test(n) && !/\beve\b/.test(n)) return "christmas";
   if (/\bhalloween\b/.test(n)) return "halloween";
+  if (/\bfamily day\b/.test(n)) return "familyday";
+  if (/\bthanksgiving\b/.test(n)) return "thanksgiving";
+  return null;
+}
+
+/**
+ * The colours for a whole day, or null for the normal look. The spans go by
+ * the date; the other holidays by their name in the holidays list.
+ * `family` is the household's people: only their birthdays dress the screen.
+ */
+export function themeOn(date: LocalDate, specials: readonly HolidayToday[], family: readonly string[], enabled: boolean): HolidayThemeName | null {
+  if (!enabled) return null;
+  const md = date.slice(5);
+  if (md >= "12-24" || md === "01-01") return "christmas";
+  const easter = easterSunday(Number(date.slice(0, 4)));
+  if (date >= addDays(easter, -2) && date <= addDays(easter, 1)) return "easter";
+  for (const s of specials) {
+    const t = s.kind === "holiday" ? themeFor(s.name) : null;
+    if (t) return t;
+  }
+  const names = new Set(family.map((n) => n.trim().toLowerCase()));
+  if (specials.some((s) => s.kind === "birthday" && names.has(s.name.trim().toLowerCase()))) return "birthday";
   return null;
 }
 
