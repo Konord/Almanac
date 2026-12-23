@@ -355,3 +355,23 @@ img {
   padding-inline: 0;
   border-right-width: 0;
 }
+
+/*
+ * The Yule log's fire (components/yule-log.tsx): the YouTube video covers
+ * the whole screen and a little more, so YouTube's title and logo fall off
+ * the edges. Taps go to the screen saver above it, never to YouTube.
+ */
+.yule-video {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.yule-video iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100vw, 177.78vh);
+  height: max(100vh, 56.25vw);
+  transform: translate(-50%, -50%) scale(1.2);
+  border: 0;
+}

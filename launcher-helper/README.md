@@ -112,7 +112,9 @@ Either way it needs:
    put your user name in place of `USER` and Almanac's address at the end, then
    `cp ~/almanac/launcher-helper/almanac-kiosk.desktop ~/.config/autostart/`.
    The `--class=almanac` part is how the helper finds Almanac's window again
-   (on Wayland the extension also finds it by its "Almanac" title).
+   (on Wayland the extension also finds it by its "Almanac" title), and
+   `--autoplay-policy=no-user-gesture-required` lets the Yule log's fire
+   crackle without a tap first.
 7. **Allow the connection once.** The first time Almanac talks to the helper,
    Chrome may ask whether Almanac can "access other apps and services on this
    device" (or "devices on your local network"). Say **Allow**. If you're

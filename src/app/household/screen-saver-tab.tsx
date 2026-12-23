@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Clock, FrameCorners, FolderSimple, Monitor, Moon, Play, Plus, Sun, SunHorizon, X } from "@phosphor-icons/react";
-import { Card, EmptyState } from "@/components/ui";
+import { Clock, Fire, FrameCorners, FolderSimple, LinkSimple, Monitor, Moon, Play, Plus, Sun, SunHorizon, X } from "@phosphor-icons/react";
+import { Card, EmptyState, editorInputClass } from "@/components/ui";
 import { Pager } from "@/components/pager";
-import { PREVIEW_EVENT } from "@/components/screen-saver";
+import { PREVIEW_EVENT, YULE_PREVIEW_EVENT } from "@/components/screen-saver";
+import { YULE_BACK_CHOICES, YULE_FIRES, YULE_VOLUMES, youTubeId, yuleThumbnail, type YuleSettings } from "@/lib/yule-log";
 import { BACK_AFTER_CHOICES, IDLE_CHOICES, MAX_SET_TIMES, dinnerBlocks, type MatColour, type ScreenSaverSettings, type SetTime } from "@/lib/screen-saver";
 import { LEVEL_CHOICES, type BrightnessSettings, type Warmth } from "@/lib/brightness";
 import { useLauncher } from "@/components/launcher-store";
@@ -45,7 +46,7 @@ function Toggle({ on, onClick, children, label }: { on: boolean; onClick: () => 
 
 const minutesLabel = (m: number) => (m === 0 ? "Never" : m === 60 ? "1 hour" : `${m} min`);
 
-export type ScreenSaverView = "when" | "brightness" | "folders";
+export type ScreenSaverView = "when" | "brightness" | "yule" | "folders";
 
 export function ScreenSaverTab({
   value,
@@ -87,6 +88,7 @@ export function ScreenSaverTab({
             [
               { id: "when", label: "When", icon: Clock },
               { id: "brightness", label: "Brightness", icon: Sun },
+              { id: "yule", label: "Yule log", icon: Fire },
               { id: "folders", label: "Art folders", icon: FolderSimple },
             ] as const
           ).map((t) => (
@@ -102,6 +104,16 @@ export function ScreenSaverTab({
             </button>
           ))}
         </nav>
+        {view === "yule" ? (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent(YULE_PREVIEW_EVENT, { detail: { video: value.yule.video, volume: value.yule.volume } }))}
+            className="ml-auto flex min-h-[var(--touch-target)] items-center gap-2 rounded-2xl bg-rail px-5 text-lg font-bold text-ink hover:bg-panel"
+          >
+            <Fire size="1.25rem" weight="fill" aria-hidden />
+            Light it now
+          </button>
+        ) : (
         <button
           type="button"
           onClick={() => (paintings > 0 ? window.dispatchEvent(new Event(PREVIEW_EVENT)) : setView("folders"))}
@@ -110,6 +122,7 @@ export function ScreenSaverTab({
           <Play size="1.25rem" weight="fill" aria-hidden />
           {paintings > 0 ? "Try it" : "No paintings found"}
         </button>
+        )}
       </div>
 
       {view === "when" ? (
@@ -224,6 +237,8 @@ export function ScreenSaverTab({
             </div>
           </Card>
         </div>
+      ) : view === "yule" ? (
+        <YuleView value={value.yule} onChange={(yule) => set({ yule })} here={here} />
       ) : view === "brightness" ? (
         <BrightnessView value={brightness} onChange={onBrightness} saver={value} setSaver={set} />
       ) : (
@@ -385,6 +400,96 @@ function BrightnessView({
           <p className="mt-auto text-lg text-ink-muted">
             {here === null ? "This screen can't change its brightness. The kitchen screen can." : `This screen is at ${here}% now.`}
           </p>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/*
+ * Yule log (2026-12-23): at Christmas, a crackling fire takes over the
+ * kitchen screen instead of the paintings (src/lib/yule-log.ts). Pick one
+ * of a few fires, or paste any YouTube link.
+ */
+function YuleView({ value, onChange, here }: { value: YuleSettings; onChange: (v: YuleSettings) => void; here: boolean }) {
+  const set = (c: Partial<YuleSettings>) => onChange({ ...value, ...c });
+  const preset = YULE_FIRES.some((f) => f.id === value.video);
+  const [link, setLink] = useState(preset ? "" : `https://youtu.be/${value.video}`);
+  const typed = link.trim() ? youTubeId(link) : null;
+
+  return (
+    <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-3">
+      <Card title="Yule log" icon={Fire} tint="orange">
+        <div className="mt-2 flex flex-col gap-4">
+          <Choice label="Fire on the screen" value={value.on ? "on" : "off"} onChange={(v) => set({ on: v === "on" })} options={[{ value: "off", label: "Off" }, { value: "on", label: "On" }]} />
+          <Choice
+            label="Comes back after a tap"
+            value={value.backAfterMinutes}
+            onChange={(backAfterMinutes) => set({ backAfterMinutes })}
+            options={YULE_BACK_CHOICES.map((m) => ({ value: m, label: `${m} min` }))}
+          />
+          <Choice
+            label="Crackle"
+            value={value.volume}
+            onChange={(volume) => set({ volume })}
+            options={YULE_VOLUMES.map((v) => ({ value: v, label: v === 0 ? "Silent" : v === 25 ? "Quiet" : v === 50 ? "Medium" : "Loud" }))}
+          />
+          <p className="mt-auto text-lg text-ink-muted">
+            {!here
+              ? "The screen saver is off on this screen, so the fire only shows on the kitchen screen."
+              : value.on
+                ? "The fire replaces the paintings and plays through this screen's speaker, so Spotify keeps going on the speaker."
+                : "Turn it on and Save: the fire then covers the screen whenever nobody's using it."}
+          </p>
+        </div>
+      </Card>
+
+      <Card title="Fire" icon={Fire} tint="purple" className="lg:col-span-2">
+        <div className="mt-2 flex min-h-0 flex-1 flex-col gap-4">
+          <div className="grid grid-cols-3 gap-4">
+            {YULE_FIRES.map((f) => {
+              const on = value.video === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    set({ video: f.id });
+                    setLink("");
+                  }}
+                  className={`flex min-w-0 flex-col gap-2 rounded-2xl border-[3px] p-2 text-left ${on ? "border-ink bg-rail" : "border-frame bg-board"}`}
+                >
+                  {/* YouTube's own still of the video. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={yuleThumbnail(f.id)} alt="" className="aspect-video w-full rounded-xl bg-black object-cover" draggable={false} />
+                  <span className="px-1 text-xl font-bold text-ink">{f.label}</span>
+                  <span className="px-1 text-base text-ink-muted">{f.hours} hours, then it starts again</span>
+                </button>
+              );
+            })}
+          </div>
+          <label className="flex flex-col gap-1.5">
+            <span className="flex items-center gap-2 text-base font-bold text-ink">
+              <LinkSimple size="1.25rem" aria-hidden />
+              Or paste any YouTube link
+            </span>
+            <input
+              type="url"
+              inputMode="url"
+              value={link}
+              placeholder="https://www.youtube.com/watch?v=…"
+              onChange={(e) => {
+                setLink(e.target.value);
+                const id = youTubeId(e.target.value);
+                if (id) set({ video: id });
+              }}
+              className={editorInputClass}
+            />
+            <span className={`text-lg ${link.trim() && !typed ? "text-danger" : "text-ink-muted"}`}>
+              {link.trim() ? (typed ? (preset ? "That's one of the fires above." : "Using this video.") : "That doesn't look like a YouTube video link.") : "Some videos can't be played outside YouTube; Light it now shows if this one can."}
+            </span>
+          </label>
         </div>
       </Card>
     </div>
