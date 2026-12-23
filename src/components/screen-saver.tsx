@@ -1,8 +1,9 @@
 "use client";
 
+import { Info, X } from "@phosphor-icons/react";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { screenSaverPlan, type SaverPlan } from "@/app/screen-saver/actions";
+import { screenSaverPlan, type Painting, type SaverPlan } from "@/app/screen-saver/actions";
 import { HELPER_URL } from "@/lib/launcher";
 import { saverMode, toMinutes, type MatColour, type SaverMode } from "@/lib/screen-saver";
 import { localDateOf, localTimeOf } from "@/lib/time";
@@ -13,7 +14,9 @@ import { useScreenSaverHere } from "./screen-saver-here";
  * The art screen saver (2026-11-12): a painting in a mat over the whole
  * screen, like a Samsung Frame TV. See src/lib/screen-saver.ts for when it
  * comes on. One tap anywhere goes straight back to Almanac, and that tap
- * never presses anything underneath. Overnight it can turn the screen off
+ * never presses anything underneath. The one exception is the museum label
+ * on the mat (2026-12-23): its About button opens the painting's story
+ * beside it, and Close puts it away again. Overnight it can turn the screen off
  * instead (through the launcher helper on the kitchen PC).
  *
  * It sits in the root layout, so it covers every screen, and it's always
@@ -29,11 +32,16 @@ export const PREVIEW_EVENT = "almanac-screen-saver-preview";
 
 // The bevel is the same board as the mat, a touch lighter where it's cut, and
 // its faces are shaded toward a darker tone of that same board.
-const MAT: Record<MatColour, { mat: string; core: string; shade: string }> = {
-  white: { mat: "var(--color-mat-white)", core: "var(--color-board)", shade: "var(--color-mat-white-shade)" },
-  cream: { mat: "var(--color-mat-cream)", core: "color-mix(in srgb, var(--color-mat-cream) 55%, var(--color-board))", shade: "var(--color-mat-cream-shade)" },
-  charcoal: { mat: "var(--color-mat-charcoal)", core: "color-mix(in srgb, var(--color-mat-charcoal) 89%, var(--color-board))", shade: "var(--color-mat-charcoal-shade)" },
+// The label's words: dark on the white and cream boards, light on charcoal.
+const MAT: Record<MatColour, { mat: string; core: string; shade: string; ink: string; muted: string }> = {
+  white: { mat: "var(--color-mat-white)", core: "var(--color-board)", shade: "var(--color-mat-white-shade)", ink: "var(--color-ink)", muted: "var(--color-ink-muted)" },
+  cream: { mat: "var(--color-mat-cream)", core: "color-mix(in srgb, var(--color-mat-cream) 55%, var(--color-board))", shade: "var(--color-mat-cream-shade)", ink: "var(--color-ink)", muted: "var(--color-ink-muted)" },
+  charcoal: { mat: "var(--color-mat-charcoal)", core: "color-mix(in srgb, var(--color-mat-charcoal) 89%, var(--color-board))", shade: "var(--color-mat-charcoal-shade)", ink: "var(--color-mat-white)", muted: "color-mix(in srgb, var(--color-mat-white) 78%, var(--color-mat-charcoal))" },
 };
+
+/** Taps on the label and the story stay on the screen saver (they don't count as using Almanac). */
+const KEEP = "[data-saver-keep]";
+const kept = (e: Event) => e.target instanceof Element && e.target.closest(KEEP) !== null;
 
 async function screenPower(on: boolean) {
   try {
@@ -82,13 +90,14 @@ export function ScreenSaver() {
   useEffect(() => {
     lastTouch.current = Date.now();
     const touched = (e: Event) => {
+      if (kept(e) && shownNow.current) return;
       lastTouch.current = Date.now();
       // A key wakes it too (a pointer wakes it through the cover's own handler).
       if (e.type === "keydown" && shownNow.current) wakeNow.current();
     };
     // The tap that wakes the screen must not also press what's underneath.
     const swallow = (e: Event) => {
-      if (Date.now() < swallowUntil.current) {
+      if (Date.now() < swallowUntil.current && !kept(e)) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -161,7 +170,12 @@ export function ScreenSaver() {
   const showArt = (preview || mode === "art") && painting !== null;
   const shown = showArt || off;
 
+  // The story beside the painting, put away whenever the painting goes or changes.
+  const [reading, setReading] = useState<string | null>(null);
+  const storyOpen = showArt && painting !== null && reading === painting.src && painting.story !== null;
+
   const wake = () => {
+    setReading(null);
     lastTouch.current = Date.now();
     swallowUntil.current = Date.now() + 700;
     setPreview(false);
@@ -174,27 +188,104 @@ export function ScreenSaver() {
   });
 
   const mat = MAT[plan?.settings.mat ?? "white"];
+  const label = plan?.settings.label ?? true;
   return (
     <div
       aria-hidden={!shown}
       onPointerDown={
         shown
           ? (e) => {
+              if (e.target instanceof Element && e.target.closest(KEEP)) return;
               e.preventDefault();
               e.stopPropagation();
               swallowUntil.current = Date.now() + 700;
             }
           : undefined
       }
-      onPointerUp={shown ? wake : undefined}
+      onPointerUp={shown ? (e) => (e.target instanceof Element && e.target.closest(KEEP) ? undefined : wake()) : undefined}
       className={`fixed inset-0 z-[1000] grid place-items-center transition-opacity duration-700 ${shown ? "opacity-100" : "pointer-events-none opacity-0"} ${off ? "bg-black" : "art-mat"}`}
-      style={{ "--mat": mat.mat, "--core": mat.core, "--shade": mat.shade } as CSSProperties}
+      style={{ "--mat": mat.mat, "--core": mat.core, "--shade": mat.shade, "--label-ink": mat.ink, "--label-muted": mat.muted } as CSSProperties}
     >
       {painting && !off ? (
-        <div key={painting.src} className="art-opening art-fade-in">
-          <Image src={painting.src} width={painting.width} height={painting.height} sizes="92vw" quality={90} alt="" draggable={false} loading="eager" />
-        </div>
+        <ArtView key={painting.src} painting={painting} label={label} storyOpen={storyOpen} onStory={(open) => setReading(open ? painting.src : null)} />
       ) : null}
+    </div>
+  );
+}
+
+/** The painting in its mat opening, with the label under it or the story beside it. */
+export function ArtView({ painting, label, storyOpen, onStory }: { painting: Painting; label: boolean; storyOpen: boolean; onStory: (open: boolean) => void }) {
+  return (
+    <div className={`art-fade-in flex items-center ${storyOpen ? "art-reading gap-[4vw]" : "flex-col"} ${label ? "art-labelled" : ""}`}>
+      <div className="art-opening shrink-0">
+        <Image src={painting.src} width={painting.width} height={painting.height} sizes={storyOpen ? "58vw" : "92vw"} quality={90} alt="" draggable={false} loading="eager" />
+      </div>
+      {storyOpen ? <Story painting={painting} onClose={() => onStory(false)} /> : label ? <Label painting={painting} onAbout={painting.story ? () => onStory(true) : null} /> : null}
+    </div>
+  );
+}
+
+/** Who made it and when, as one line: "Claude Monet, 1868–1869". */
+function byLine(p: Painting): string {
+  return [p.label.artist, p.label.year].filter(Boolean).join(", ");
+}
+
+/** The museum label under the painting, small and quiet on the mat. */
+function Label({ painting, onAbout }: { painting: Painting; onAbout: (() => void) | null }) {
+  const by = byLine(painting);
+  return (
+    <div className="art-label flex max-w-[92vw] items-center gap-[1.25rem]">
+      <p className="min-w-0 truncate text-[1.25rem] leading-tight" style={{ color: "var(--label-muted)" }}>
+        <span className="font-bold italic" style={{ color: "var(--label-ink)" }}>
+          {painting.label.title}
+        </span>
+        {by ? <span> · {by}</span> : null}
+      </p>
+      {onAbout ? (
+        <button
+          type="button"
+          data-saver-keep
+          onClick={onAbout}
+          className="flex min-h-12 shrink-0 items-center gap-2 rounded-full border-2 px-4 text-[1.125rem] font-bold"
+          style={{ color: "var(--label-ink)", borderColor: "color-mix(in srgb, var(--label-muted) 45%, transparent)" }}
+        >
+          <Info size="1.375rem" weight="bold" aria-hidden />
+          About
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** The painting's story, beside it on the mat like the card on a gallery wall. */
+function Story({ painting, onClose }: { painting: Painting; onClose: () => void }) {
+  const by = byLine(painting);
+  return (
+    <div data-saver-keep className="art-story flex flex-col gap-[1.1rem] overflow-hidden" style={{ color: "var(--label-ink)" }}>
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[1.875rem] leading-tight font-bold italic">{painting.label.title}</h2>
+          {by ? (
+            <p className="mt-1 text-[1.25rem]" style={{ color: "var(--label-muted)" }}>
+              {by}
+            </p>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close the story"
+          className="flex size-12 shrink-0 items-center justify-center rounded-full border-2"
+          style={{ borderColor: "color-mix(in srgb, var(--label-muted) 45%, transparent)" }}
+        >
+          <X size="1.375rem" weight="bold" aria-hidden />
+        </button>
+      </div>
+      {painting.story!.map((p, i) => (
+        <p key={i} className="text-[1.25rem] leading-[1.55]">
+          {p}
+        </p>
+      ))}
     </div>
   );
 }

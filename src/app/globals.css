@@ -256,6 +256,23 @@ img {
   width: auto;
   height: auto;
 }
+/* With the label under it, the painting gives up a strip of mat for it. */
+.art-labelled .art-opening img {
+  max-height: 82vh;
+}
+.art-label {
+  margin-top: 2.2vh;
+  min-height: 3rem;
+}
+/* Reading the story: the painting moves left and the story sits beside it. */
+.art-reading .art-opening img {
+  max-width: 58vw;
+  max-height: 86vh;
+}
+.art-story {
+  width: 30vw;
+  max-height: 86vh;
+}
 .art-opening::after {
   content: "";
   position: absolute;

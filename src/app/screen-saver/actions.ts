@@ -2,7 +2,8 @@
 
 import { getHousehold } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
-import { artSrc, listArt, pictureSize } from "@/lib/art-folder";
+import { artSrc, listArt, paintingStory, pictureSize } from "@/lib/art-folder";
+import { paintingLabel, type PaintingLabel } from "@/lib/painting-label";
 import { isHolidayRule } from "@/lib/holidays";
 import { dayFor } from "@/lib/day-types";
 import { blocksOn } from "@/lib/meal-blocks";
@@ -18,7 +19,8 @@ import { loadRoutines } from "../routines/data";
  * one and it doesn't change on a reload.
  */
 
-export type Painting = { src: string; width: number; height: number };
+/** A painting, its museum label (from the file name) and its story (the .txt beside it). */
+export type Painting = { src: string; width: number; height: number; label: PaintingLabel; story: string[] | null };
 
 export type SaverPlan = {
   settings: ScreenSaverSettings;
@@ -103,7 +105,7 @@ async function paintingFor(householdId: string, today: string, slot: string, sea
     }
   }
 
-  const size = await pictureSize(file);
+  const [size, story] = await Promise.all([pictureSize(file), paintingStory(file)]);
   if (!size) return null;
-  return { src: artSrc(file), ...size };
+  return { src: artSrc(file), ...size, label: paintingLabel(file), story };
 }

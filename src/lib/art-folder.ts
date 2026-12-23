@@ -1,6 +1,7 @@
-import { open, readdir } from "node:fs/promises";
+import { open, readFile, readdir } from "node:fs/promises";
 import { join, relative, resolve, sep, extname } from "node:path";
 import type { ArtFolder } from "./screen-saver.ts";
+import { storyFile, storyParagraphs } from "./painting-label.ts";
 
 /*
  * The screen saver's paintings, read from the computer Almanac runs on
@@ -136,4 +137,23 @@ export function sizeFromBytes(b: Buffer): { width: number; height: number } | nu
     i += 2 + length;
   }
   return null;
+}
+
+/** The most a story file can be (a few paragraphs; anything bigger isn't a story). */
+const MAX_STORY_BYTES = 16 * 1024;
+
+/** A painting's story: the .txt file beside it, in paragraphs, or null when there isn't one. */
+export async function paintingStory(file: string): Promise<string[] | null> {
+  const root = artRoot();
+  if (!root) return null;
+  const full = resolve(root, storyFile(file));
+  if (!full.startsWith(root + sep)) return null;
+  try {
+    const buf = await readFile(full);
+    if (buf.length > MAX_STORY_BYTES) return null;
+    const paragraphs = storyParagraphs(buf.toString("utf8"));
+    return paragraphs.length ? paragraphs : null;
+  } catch {
+    return null;
+  }
 }
