@@ -13,6 +13,7 @@ import { loadTodos, type Todo } from "../chores/data";
 import { loadMealBasics, loadMeals, mealIcon, mealName } from "../meals/data";
 import { cookHref, placeTodayMeals, startCooking } from "../meals/today";
 import { tickSteps, toggleStep } from "../routines/actions";
+import { PersonTicks } from "@/components/person-ticks";
 import { loadRoutines } from "../routines/data";
 import { everyonesRoutines } from "../routines/timed";
 import { leaveRoutines, pickPanelTab } from "./actions";
@@ -29,7 +30,7 @@ import { shortClockTime } from "@/lib/time-text";
 import { HabitsBox } from "./habits-box";
 import { HealthBox } from "./health-box";
 import { SpotifyBox } from "./spotify-box";
-import { loadHealthLogs, loadTrackers } from "../habits/health-data";
+import { loadHealthLogs, loadSick, loadTrackers } from "../habits/health-data";
 import { FitList } from "@/components/fit-list";
 import { ListRow, type SwipeAction } from "@/components/list-row";
 import { putOffToTomorrow, swapChore } from "./row-actions";
@@ -69,6 +70,11 @@ type Row =
       stepIds: string[];
       /** "2/5" on a whole-routine row; null on a single step. */
       count: string | null;
+      /**
+       * The same row for several people, merged (Connor, 2026-12-23): one
+       * row with a tick per person instead of one row each.
+       */
+      shared?: { memberId: string; colour: string | null; templateId: string; stepIds: string[] }[];
     }
   | { kind: "start"; key: string; title: string; colour: string | null; time: string; href: string }
   /** A chore the planner has on a coming day (the Agenda on a day ahead): ticking it marks it done now. */
@@ -126,13 +132,14 @@ export async function TodayPanel({
     loadTodos(),
     loadMealBasics(),
     loadMeals(today, addDays(listDay, mealsShown ? 2 : 1)),
-    supabase.from("members").select("id, colour"),
+    supabase.from("members").select("id, name, colour"),
     loadRoutines(listDay),
     supabase.from("spotify_connections").select("household_id").maybeSingle(),
     supabase.from("habits").select("id", { count: "exact", head: true }),
     supabase.from("health_trackers").select("id", { count: "exact", head: true }),
   ]);
   const colourOf = new Map((memberRows ?? []).map((m) => [m.id, m.colour]));
+  const nameOf = new Map((memberRows ?? []).map((m) => [m.id, m.name]));
 
   // The boxes this household flips between (Settings), and the one this screen showed last.
   // Habits and Health only show once there's something set up in them (Connor, 2026-11-26).
@@ -172,7 +179,7 @@ export async function TodayPanel({
   const extras: Row[] =
     showing === "today"
       ? [
-          ...everyonesRoutines(routineData, listDay)
+          ...mergeShared(everyonesRoutines(routineData, listDay)
             .filter(({ member: m, routine: r }) => !r.progress.complete && !routineData.ended.has(`${m.id}:${r.template.id}`))
             .flatMap(({ member: m, routine: r }): Row[] => {
                 // Steps switched on for the list. All of them: the routine is
@@ -205,7 +212,7 @@ export async function TodayPanel({
                   stepIds: [s.id],
                   count: null,
                 }));
-              }),
+              })),
           ...(planned?.items ?? []).flatMap((item): Row[] => {
             if (item.kind !== "generated") return [];
             const c = planned?.chores.get(item.id);
@@ -443,6 +450,36 @@ export async function TodayPanel({
           ink={hand(null)}
           icon={icon ? <Emoji emoji={icon} className="size-8" /> : null}
           meta={null}
+          slot
+        />
+      );
+    }
+    if (row.kind === "routine" && row.shared) {
+      return (
+        <ListRow
+          key={row.key}
+          lead={
+            <PersonTicks
+              title={title}
+              people={row.shared.map((p) => ({
+                key: p.memberId,
+                name: nameOf.get(p.memberId) ?? "",
+                colour: strong(p.colour),
+                action: p.stepIds.length === 1 ? toggleStep : tickSteps,
+                fields: [
+                  ["memberId", p.memberId],
+                  ...p.stepIds.map((id): [string, string] => ["stepId", id]),
+                  ["templateId", p.templateId],
+                  ["date", listDay],
+                  ["returnTo", returnTo],
+                ],
+              }))}
+            />
+          }
+          title={title}
+          ink={hand(null)}
+          icon={icon ? <Emoji emoji={icon} className="size-8" /> : null}
+          meta={meta}
           slot
         />
       );
@@ -729,15 +766,51 @@ async function HealthPanelBox({ household, today }: { household: Household; toda
   const { trackers, members } = await loadTrackers();
   if (trackers.length === 0) return null;
   const logs = await loadHealthLogs(zonedToUtc(addDays(today, -2), "00:00", timeZone), new Date(now.getTime() + 60_000));
+  const sick = await loadSick(logs, now);
   return (
     <HealthBox
       trackers={trackers}
       members={members}
       logs={logs}
+      sick={sick}
       now={now.toISOString()}
       dayStart={zonedToUtc(today, "00:00", timeZone).toISOString()}
       locale={locale}
       timeZone={timeZone}
     />
   );
+}
+
+/**
+ * The same routine row for several people at the same time ("Pack lunches"
+ * at 7:30 for two) becomes one row with a tick per person (Connor,
+ * 2026-12-23). A row for one person stays as it is.
+ */
+function mergeShared(rows: Row[]): Row[] {
+  const out: Row[] = [];
+  const at = new Map<string, number>();
+  for (const row of rows) {
+    if (row.kind !== "routine") {
+      out.push(row);
+      continue;
+    }
+    const id = `${row.title}@${row.time}`;
+    const i = at.get(id);
+    const mine = { memberId: row.memberId, colour: row.colour, templateId: row.templateId, stepIds: row.stepIds };
+    if (i === undefined) {
+      at.set(id, out.length);
+      out.push(row);
+      continue;
+    }
+    const first = out[i];
+    if (first.kind !== "routine") continue;
+    out[i] = {
+      ...first,
+      // Everyone's dark ink, no count: the ticks say who.
+      colour: null,
+      count: null,
+      shared: [...(first.shared ?? [{ memberId: first.memberId, colour: first.colour, templateId: first.templateId, stepIds: first.stepIds }]), mine],
+    };
+  }
+  return out;
 }

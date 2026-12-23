@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { CaretLeft, CaretRight, Plus } from "@phosphor-icons/react/dist/ssr";
 import { FloatingNotice } from "@/components/floating-notice";
-import { AppFrame, HolidayColoursHere, IconLink, ScreenHeader, ActionLink, Segmented, SwitchLink, firstParam, LoadingOutline } from "@/components/ui";
+import { AppFrame, HolidayColoursHere, IconLink, ScreenHeader, ActionLink, Segmented, firstParam, LoadingOutline } from "@/components/ui";
+import { KIND_EMOJI } from "@/lib/routines";
 import { holidayHero } from "@/lib/holiday-theme";
 import { specialLabel } from "@/lib/holidays";
 import { RememberDisplay } from "@/components/remember-display";
@@ -13,11 +14,13 @@ import { shortClockTime, untilText } from "@/lib/time-text";
 import { loadCalendar, rangeOf } from "./calendar/data";
 import type { CalendarItem } from "./calendar/types";
 import { loadSpecialDays } from "./holidays/data";
+import { choiceStatus, loadHealthLogs, loadSick, loadTrackers } from "./habits/health-data";
+import { nextDoseOf } from "@/lib/health";
 import { loadRoutines } from "./routines/data";
 import { loadMealBasics, loadMeals } from "./meals/data";
 import { cookHref, placeTodayMeals } from "./meals/today";
 import { TodayPanel } from "./today-panel/panel";
-import { everyonesRoutines, routineGroups } from "./routines/timed";
+import { routineGroups, routinesAt } from "./routines/timed";
 import { RoutineChecklist } from "./routines/routine-checklist";
 import { QuickAddSheet, readAdding } from "./calendar/adding";
 import { EditEventSheet, readEditing } from "./calendar/edit-event";
@@ -28,7 +31,8 @@ import { eventsOnDay, isAllDayStyle, isPointEvent, minutesIntoDay } from "./cale
 import { AgendaFit } from "./agenda/fit";
 import { RefreshAt } from "./agenda/refresh-at";
 import { AllDayStrip, ComingUp, EventCard, MealCard, type AgendaEvent, type AgendaMeal, type AllDayChip, type ComingUpItem } from "./agenda/parts";
-import { RoutineRow, type AgendaRoutineCard } from "./agenda/routine-cards";
+import { RoutineBand, type BandChip, type BandPill, type BandView } from "./agenda/routine-band";
+import { bandChanges, bandLayout, personState } from "@/lib/routine-band";
 
 /**
  * Today (the Agenda), in the Glance look (docs/glance/SPEC.md, "Finalized
@@ -43,10 +47,10 @@ import { RoutineRow, type AgendaRoutineCard } from "./agenda/routine-cards";
  *   - right, 36rem: the dinner card above the Daily List (and the other
  *     boxes it flips to).
  *
- * Routines aren't among the events (Connor, 2026-12-15). The header's
- * Events | Routines switch (`?show=routines`) swaps the cards for the
- * day's routines, sized by length; tapping a person's chip on one opens
- * their checklist on the right, where the steps are ticked.
+ * Routines aren't among the events (Connor, 2026-12-15). Today's routine
+ * band sits above them instead (Connor, 2026-12-23, replacing the Routines
+ * switch): what's on, coming up or running late, with a ring per person;
+ * tapping a person opens their checklist on the right.
  *
  * `?date=2026-11-20` shows another day the same way (tapping a day on
  * Month opens it here): that day's events, kinds of day and routines, with
@@ -78,17 +82,12 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   const isToday = day === today;
   // On another day nothing is "finished" or "next": there's no Now there.
   const nowMin = isToday ? minutesIntoDay(now, timeZone) : -1;
-  // Events (the usual) or the day's routines (Connor, 2026-12-15).
-  const routinesView = firstParam(params.show) === "routines";
   // This page's address, for coming back to it after a tap.
-  const pageQuery = [isToday ? "" : `date=${day}`, routinesView ? "show=routines" : ""].filter(Boolean).join("&");
+  const pageQuery = isToday ? "" : `date=${day}`;
   const here = pageQuery ? `/?${pageQuery}` : "/";
   const withHere = (query: string) => (pageQuery ? `${here}&${query}` : `/?${query}`);
-  /** Another day, or the other view, keeping the rest. */
-  const agendaHref = (date: LocalDate, routines: boolean) => {
-    const query = [date === today ? "" : `date=${date}`, routines ? "show=routines" : ""].filter(Boolean).join("&");
-    return query ? `/?${query}` : "/";
-  };
+  /** Another day. */
+  const agendaHref = (date: LocalDate) => (date === today ? "/" : `/?date=${date}`);
 
   // Heads-ups due soon become to-dos before the lists are read.
   await syncEventAndChoreHeadsUps(household);
@@ -208,7 +207,35 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   // birthdays in the family's handwriting, and a holiday (printed) when
   // holiday themes are off. Kinds of day ("Weekday") and days off stay with
   // routines, not here. "Plan the week" still shows on the Planner's day.
+  // Who's sick, one chip each, with the soonest "OK at" (Connor, 2026-12-23). Today only.
+  const sickChips: AllDayChip[] = [];
+  if (isToday) {
+    const { trackers } = await loadTrackers();
+    if (trackers.length > 0) {
+      const logs = await loadHealthLogs(zonedToUtc(addDays(today, -2), "00:00", timeZone), new Date(now.getTime() + 60_000));
+      const dayStart = zonedToUtc(today, "00:00", timeZone);
+      for (const s of await loadSick(logs, now)) {
+        const member = members.find((m) => m.id === s.memberId);
+        if (!member) continue;
+        const medicines = trackers
+          .filter((t) => t.kind === "medicine" && t.member_ids.includes(member.id))
+          .flatMap((t) => t.choices)
+          .filter((c) => logs.some((l) => l.member_id === member.id && l.choice_id === c.id))
+          .map((c) => ({ name: c.name, next: choiceStatus(c, member.id, logs, now, dayStart).next }));
+        const next = nextDoseOf(medicines);
+        sickChips.push({
+          key: `sick:${member.id}`,
+          label: next ? `${member.name} · ${next.name} at ${time(next.next!.toISOString())}` : `${member.name} · sick`,
+          emoji: "🤒",
+          printed: true,
+          colours: coloursOf([member.id]),
+          href: "/habits/health",
+        });
+      }
+    }
+  }
   const chips: AllDayChip[] = [
+    ...sickChips,
     ...(reviewNow ? [{ key: "review", label: "Plan the week", emoji: "📋", printed: true, colours: [], href: "/review" }] : []),
     ...todaySpecials
       .filter((s) => s.kind === "holiday" && !(hero && s.name === hero.title))
@@ -251,60 +278,65 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   const drawCard = (c: Card) =>
     c.kind === "event" ? <EventCard key={c.event.key} event={c.event} /> : <MealCard key={c.meal.key} meal={c.meal} />;
 
-  // --- The Routines view: the day's routines, sized by length -----------------
+  // --- The routine band: what's on, coming up or running late (Connor, 2026-12-23) ---
   const clock = (minutes: number) => shortClockTime(zonedToUtc(day, hhmm(minutes), timeZone), locale, timeZone);
-  const routineCards: (AgendaRoutineCard & { startMin: number })[] = routinesView
-    ? routineGroups(routineData, day).map((g) => {
-        const { startMin, endMin } = g.window;
-        const open = g.people.filter((p) => !p.ended);
-        const finished = (p: (typeof g.people)[number]) => p.ended || p.routine.progress.complete;
-        const chipOf = (p: (typeof g.people)[number]) => ({
-          key: p.member.id,
-          label: p.member.name,
-          colours: [p.member.colour],
-          href: withHere(`routine=${g.template.id}&member=${p.member.id}`),
-          done: finished(p),
-          count: `${p.routine.progress.done}/${p.routine.progress.total}`,
-        });
-        const first = g.people[0];
-        return {
-          key: g.key,
-          startMin,
-          editHref: `/routines?open=${g.template.id}&member=${first.member.id}`,
-          title: g.template.name,
-          emoji: first.routine.progress.next?.icon ?? first.routine.steps[0]?.icon ?? "✨",
-          start: clock(startMin),
-          until: untilText(zonedToUtc(day, hhmm(Math.min(endMin, 24 * 60 - 1)), timeZone), locale, timeZone),
-          steps: first.routine.steps.map((x) => x.text).join(" · "),
-          minutes: endMin - startMin,
-          past: isToday && endMin <= nowMin,
-          done: g.people.every(finished),
-          together: g.template.together,
-          colours: g.people.map((p) => p.member.colour),
-          // A Together routine is one list: one chip with everyone's dots and the shared count.
-          chips: g.template.together
-            ? [{ ...chipOf(open[0] ?? first), key: "together", label: "Everyone", colours: g.people.map((p) => p.member.colour), done: g.people.every(finished) }]
-            : g.people.map(chipOf),
-        };
-      })
+  const bandGroups = isToday
+    ? routineGroups(routineData, day).map((g) => ({
+        key: g.key,
+        startMin: g.window.startMin,
+        endMin: g.window.endMin,
+        template: g.template,
+        people: g.people.map((p) => ({
+          memberId: p.member.id,
+          member: p.member,
+          finished: p.ended || p.routine.progress.complete,
+          done: p.routine.progress.done,
+          total: p.routine.progress.total,
+          // Late lasts until this person's next routine starts (Connor, 2026-12-23).
+          nextStartMin: routinesAt(routineData, p.member.id, day).find((r) => r.window.startMin > g.window.startMin)?.window.startMin ?? null,
+        })),
+      }))
     : [];
-  // Routines that start together share a row.
-  const routineRows: { startMin: number; cards: AgendaRoutineCard[] }[] = [];
-  for (const card of routineCards.filter((c) => !c.past)) {
-    const row = routineRows.at(-1);
-    if (row && row.startMin === card.startMin) row.cards.push(card);
-    else routineRows.push({ startMin: card.startMin, cards: [card] });
-  }
+  const band = bandLayout(bandGroups, nowMin);
+  const routineEmoji = (t: (typeof bandGroups)[number]["template"]) => eventEmoji(null, t.name, KIND_EMOJI[t.kind]);
+  const checklistHref = (templateId: string, memberId: string) => withHere(`routine=${templateId}&member=${memberId}`);
+  const bandViews: BandView[] = band.bands.map(({ group: g, state }) => {
+    const chipOf = (p: (typeof g.people)[number]): BandChip => ({
+      key: p.memberId,
+      label: p.member.name,
+      colours: [p.member.colour],
+      href: checklistHref(g.template.id, p.memberId),
+      done: p.done,
+      total: p.total,
+      state: personState(p, g.startMin, g.endMin, nowMin),
+    });
+    // A Together routine is one list: one chip with everyone's colours and the shared count.
+    const first = g.people.find((p) => !p.finished) ?? g.people[0];
+    return {
+      key: g.key,
+      title: g.template.name,
+      emoji: routineEmoji(g.template),
+      state,
+      start: clock(g.startMin),
+      until: clock(Math.min(g.endMin, 24 * 60 - 1)),
+      editHref: `/routines?open=${g.template.id}&member=${g.people[0].memberId}`,
+      chips: g.template.together
+        ? [{ ...chipOf(first), key: "together", label: "Everyone", colours: g.people.map((p) => p.member.colour) }]
+        : g.people.map(chipOf),
+    };
+  });
+  const bandPills: BandPill[] = band.pills.map(({ group: g, left }) => {
+    const late = g.people.find((p) => personState(p, g.startMin, g.endMin, nowMin) === "late") ?? g.people[0];
+    return { key: g.key, title: g.template.name, emoji: routineEmoji(g.template), left, href: checklistHref(g.template.id, late.memberId) };
+  });
   // When the next thing ends, the page asks again so it slips off the top.
   const endsAhead = isToday
     ? [
         ...timed.filter((e) => !isPointEvent(e)).map((e) => e.ends_at),
         ...timed.filter((e) => isPointEvent(e)).map((e) => new Date(new Date(e.starts_at).getTime() + 60_000).toISOString()),
         ...placedMeals.map((m) => zonedToUtc(day, hhmm(Math.min(m.eatEnd, 24 * 60 - 1)), timeZone).toISOString()),
-        // Routines starting and ending: the Daily List opens the one that's on, and closes it after.
-        ...everyonesRoutines(routineData, day).flatMap(({ routine: r }) =>
-          [r.window.startMin, Math.min(r.window.endMin, 24 * 60 - 1)].map((m) => zonedToUtc(day, hhmm(m), timeZone).toISOString()),
-        ),
+        // The routine band changes as routines come up, start, end and go stale; the Daily List opens and closes them too.
+        ...bandChanges(bandGroups).map((m) => zonedToUtc(day, hhmm(m), timeZone).toISOString()),
       ].filter((iso) => new Date(iso).getTime() > now.getTime())
     : [];
 
@@ -325,19 +357,17 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
         nav={
           isToday ? undefined : (
             <>
-              <IconLink href={agendaHref(addDays(day, -1), routinesView)} label="The day before" icon={CaretLeft} />
-              <IconLink href={agendaHref(addDays(day, 1), routinesView)} label="The day after" icon={CaretRight} />
+              <IconLink href={agendaHref(addDays(day, -1))} label="The day before" icon={CaretLeft} />
+              <IconLink href={agendaHref(addDays(day, 1))} label="The day after" icon={CaretRight} />
             </>
           )
         }
         tabs={
           <div className="flex items-center gap-[0.6rem]">
-            {/* Routines on: the day's routines instead of its events (Connor, 2026-12-15: a toggle). */}
-            <SwitchLink href={agendaHref(day, !routinesView)} label="Routines" emoji="✅" on={routinesView} />
             <Segmented
               label="View"
               options={[
-                { href: agendaHref(today, routinesView), label: "Agenda", active: isToday },
+                { href: agendaHref(today), label: "Agenda", active: isToday },
                 { href: "/calendar?view=week", label: "Week", active: false },
                 { href: "/calendar?view=month", label: "Month", active: false },
               ]}
@@ -356,27 +386,15 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
 
       <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_36rem]">
         <AgendaFit className="flex min-h-[30rem] min-w-0 flex-col gap-4 overflow-hidden rounded-[var(--radius-card)] bg-board px-[1.4rem] py-5 shadow-raised lg:min-h-0">
-          {routinesView ? null : <AllDayStrip chips={chips} />}
+          <AllDayStrip chips={chips} />
+          <RoutineBand bands={bandViews} pills={bandPills} />
           {/* The cards may scroll by touch when the day is full, with no scrollbar (Connor, 2026-12-15, like the Week hours). */}
           <section
             data-cards
-            aria-label={routinesView ? "Today's routines" : "Today"}
+            aria-label="Today"
             className="flex min-h-0 shrink-0 touch-pan-y flex-col gap-4 overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {routinesView ? (
-              <>
-                {routineRows.map((r) => (
-                  <RoutineRow key={r.cards[0].key} cards={r.cards} />
-                ))}
-                {routineRows.length === 0 ? (
-                  <p className="py-8 text-center text-[1.5rem] font-semibold text-ink-soft">{isToday && routineCards.length > 0 ? "No more routines today." : `No routines ${isToday ? "today" : "this day"}.`}</p>
-                ) : null}
-              </>
-            ) : (
-              <>
-                {ahead.map(drawCard)}
-              </>
-            )}
+            {ahead.map(drawCard)}
           </section>
           <button
             type="button"
@@ -384,7 +402,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
             hidden
             className="tabular flex min-h-[var(--touch-target)] w-full shrink-0 items-center justify-center text-[1.25rem] font-bold text-ink-soft"
           />
-          {routinesView ? null : <ComingUp items={coming} />}
+          <ComingUp items={coming} />
         </AgendaFit>
 
         <TodayPanel

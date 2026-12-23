@@ -1581,6 +1581,33 @@ isOneToOne: false
       referencedColumns: ["id","household_id"]
     }
                   ]
+                },"sick_days": {
+                  Row: {
+                    "created_at": string,"ended_at": string | null,"household_id": string,"id": string,"member_id": string,"started_at": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"ended_at"?: string | null,"household_id": string,"id"?: string,"member_id": string,"started_at"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"ended_at"?: string | null,"household_id"?: string,"id"?: string,"member_id"?: string,"started_at"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sick_days_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },
+                    {
+      foreignKeyName: "sick_days_member_id_household_id_fkey"
+      columns: ["member_id", "household_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["id", "household_id"]
+    }
+                  ]
                 },"spotify_connections": {
                   Row: {
                     "access_token": string,"connected_at": string,"display_name": string | null,"expires_at": string,"household_id": string,"refresh_token": string,"scopes": string,"spotify_user_id": string,"updated_at": string

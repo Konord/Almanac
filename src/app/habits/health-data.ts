@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { doseStatus, type DoseStatus } from "@/lib/health";
+import { doseStatus, stillSick, type DoseStatus } from "@/lib/health";
 
 /*
  * Health trackers and their entries (2026-11-12), for the Health page and
@@ -91,4 +91,23 @@ export async function loadLastDoses(choiceIds: string[]): Promise<HealthLog[]> {
 export function choiceStatus(choice: HealthChoice, memberId: string, logs: HealthLog[], now: Date, dayStart: Date): DoseStatus {
   const doses = logs.filter((l) => l.member_id === memberId && l.choice_id === choice.id).map((l) => new Date(l.logged_at));
   return doseStatus(choice, doses, now, dayStart);
+}
+
+export type SickPerson = { memberId: string; startedAt: string };
+
+/**
+ * Who's sick now: an open sick day, unless nothing was logged for them in
+ * the last day (then it ends by itself, SICK_QUIET_HOURS). `logs` are the
+ * recent entries, newest first.
+ */
+export async function loadSick(logs: HealthLog[], now: Date): Promise<SickPerson[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("sick_days").select("member_id, started_at").is("ended_at", null).order("started_at");
+  if (error) throw error;
+  return (data ?? [])
+    .filter((s) => {
+      const last = logs.find((l) => l.member_id === s.member_id);
+      return stillSick(new Date(s.started_at), last ? new Date(last.logged_at) : null, now);
+    })
+    .map((s) => ({ memberId: s.member_id, startedAt: s.started_at }));
 }

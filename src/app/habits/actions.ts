@@ -12,7 +12,7 @@ import { addDays, isLocalDate, isLocalTime, localDateOf, zonedToUtc } from "@/li
  * soon, and the dose is saved either way.
  */
 
-type Result = { ok: true } | { ok: false; error: string };
+type Result = { ok: true; id?: string } | { ok: false; error: string };
 
 function refresh() {
   revalidatePath("/habits");
@@ -78,10 +78,10 @@ export async function logHealth(entry: HealthEntry): Promise<Result> {
     if (!note) return { ok: false, error: "Write a few words." };
     row.note = note.slice(0, 200);
   }
-  const { error: saveError } = await supabase.from("health_logs").insert(row as never);
+  const { data: saved, error: saveError } = await supabase.from("health_logs").insert(row as never).select("id").single();
   if (saveError) return { ok: false, error: saveError.message };
   refresh();
-  return { ok: true };
+  return { ok: true, id: saved.id };
 }
 
 /** Fixes an entry's time or what was written (from the Health page). */

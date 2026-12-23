@@ -15,6 +15,13 @@ export const KIND_LABEL: Record<RoutineKind, string> = {
   night: "Night",
 };
 
+/** A routine's picture when its name doesn't suggest one (routines have no picture of their own yet). */
+export const KIND_EMOJI: Record<RoutineKind, string> = {
+  morning: "🌅",
+  daily: "✨",
+  night: "🌙",
+};
+
 export function isRoutineKind(value: string): value is RoutineKind {
   return (KIND_ORDER as string[]).includes(value);
 }
