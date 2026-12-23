@@ -7,7 +7,7 @@ import { Minus, Plus, X } from "@phosphor-icons/react";
 import { Pager } from "@/components/pager";
 import { ColourDot, Emoji } from "@/components/ui";
 import { soft, strong } from "@/lib/colours";
-import { eventEmoji } from "@/lib/emoji";
+import { trackerEmoji } from "../habits/health/tracker-emoji";
 import { agoText, doseStatus, readingText } from "@/lib/health";
 import { shortClockTime } from "@/lib/time-text";
 import { logHealth } from "../habits/actions";
@@ -31,7 +31,6 @@ const WHEN = [
   { label: "30 min ago", minutes: 30 },
 ];
 
-const pictureOf = (t: Pick<HealthTracker, "icon" | "kind" | "name">) => t.icon || eventEmoji(null, t.name, t.kind === "medicine" ? "💊" : t.kind === "number" ? "🌡" : "🤒");
 const unitText = (unit: string | null) => (unit ? ` ${unit}` : "");
 
 export function HealthBox({
@@ -88,7 +87,7 @@ export function HealthBox({
           className={`flex flex-col gap-1 rounded-2xl px-3 py-2 text-left ${i === 0 ? "border-2 border-frame" : "bg-rail"}`}
         >
           <span className="flex items-center gap-2.5">
-            <Emoji emoji={pictureOf(t)} className="size-9" />
+            <Emoji emoji={trackerEmoji(t)} className="size-9" />
             <span className="min-w-0 flex-1 truncate text-xl font-extrabold text-ink">{t.name}</span>
             <span className="flex min-h-10 items-center rounded-full bg-ink px-4 text-base font-bold text-board">+ Log</span>
           </span>
@@ -110,7 +109,7 @@ export function HealthBox({
             return (
               <span key={m.id} className="flex items-center gap-2 text-base">
                 <span className="size-3 shrink-0 rounded-full" style={{ background: strong(m.colour) }} aria-hidden />
-                <b className="w-16 shrink-0 truncate text-ink">{m.name}</b>
+                <b className="max-w-[8.5rem] shrink-0 truncate text-ink">{m.name}</b>
                 <span className="min-w-0 flex-1 truncate text-ink-soft">{what}</span>
                 {right ? (
                   <span className="shrink-0 font-bold tabular-nums" style={{ color: right.colour }}>
@@ -195,7 +194,7 @@ function LogForm({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5 py-1">
       <div className="flex items-center gap-2.5">
-        <Emoji emoji={pictureOf(tracker)} className="size-9" />
+        <Emoji emoji={trackerEmoji(tracker)} className="size-9" />
         <h4 className="min-w-0 flex-1 truncate text-xl font-extrabold text-ink">{tracker.name}</h4>
         <button type="button" onClick={onClose} aria-label="Close" className="flex size-12 items-center justify-center rounded-full bg-rail text-ink">
           <X size="1.25rem" weight="bold" aria-hidden />
