@@ -9,6 +9,7 @@ import { saverMode, toMinutes, type MatColour, type SaverMode } from "@/lib/scre
 import { localDateOf, localTimeOf } from "@/lib/time";
 import { useLauncher } from "./launcher-store";
 import { useScreenSaverHere } from "./screen-saver-here";
+import { YuleFire } from "./yule-log";
 
 /*
  * The art screen saver (2026-11-12): a painting in a mat over the whole
@@ -21,6 +22,10 @@ import { useScreenSaverHere } from "./screen-saver-here";
  *
  * It sits in the root layout, so it covers every screen, and it's always
  * there but hidden, so the painting is already loaded when it fades in.
+ *
+ * At Christmas the Yule log (src/lib/yule-log.ts) shows a crackling fire
+ * in the painting's place. The fire is only there while it shows, so the
+ * video isn't playing behind Almanac.
  */
 
 /** How often it checks whether to come on. */
@@ -29,6 +34,9 @@ const TICK_MS = 5_000;
 const PLAN_MS = 5 * 60_000;
 /** Settings › Screen saver's "Try it" button sends this. */
 export const PREVIEW_EVENT = "almanac-screen-saver-preview";
+/** Settings › Screen saver › Yule log's "Light it now" sends this, with the video and volume to try. */
+export const YULE_PREVIEW_EVENT = "almanac-yule-preview";
+type YulePreview = { video: string; volume: number };
 
 // The bevel is the same board as the mat, a touch lighter where it's cut, and
 // its faces are shaded toward a darker tone of that same board.
@@ -60,6 +68,7 @@ export function ScreenSaver() {
   const [plan, setPlan] = useState<SaverPlan | null>(null);
   const [mode, setMode] = useState<SaverMode>("none");
   const [preview, setPreview] = useState(false);
+  const [yulePreview, setYulePreview] = useState<YulePreview | null>(null);
   // When the screen was last touched (counted from when the page opened).
   const lastTouch = useRef(0);
   const swallowUntil = useRef(0);
@@ -90,7 +99,8 @@ export function ScreenSaver() {
   useEffect(() => {
     lastTouch.current = Date.now();
     const touched = (e: Event) => {
-      if (kept(e) && shownNow.current) return;
+      // Taps on the label, the story and the fire's "Tap for sound" button don't wake Almanac.
+      if (kept(e)) return;
       lastTouch.current = Date.now();
       // A key wakes it too (a pointer wakes it through the cover's own handler).
       if (e.type === "keydown" && shownNow.current) wakeNow.current();
@@ -120,8 +130,16 @@ export function ScreenSaver() {
       setPreview(true);
       void refresh();
     };
+    const fire = (e: Event) => {
+      const d = (e as CustomEvent<YulePreview>).detail;
+      if (d) setYulePreview(d);
+    };
     window.addEventListener(PREVIEW_EVENT, show);
-    return () => window.removeEventListener(PREVIEW_EVENT, show);
+    window.addEventListener(YULE_PREVIEW_EVENT, fire);
+    return () => {
+      window.removeEventListener(PREVIEW_EVENT, show);
+      window.removeEventListener(YULE_PREVIEW_EVENT, fire);
+    };
   }, [refresh]);
 
   // Every few seconds: should it be on?
@@ -155,7 +173,7 @@ export function ScreenSaver() {
   }, [enabled, plan, appOpen, refresh]);
 
   // Overnight "screen off": ask the helper to turn the monitor off, and on again after.
-  const off = mode === "off" && !preview;
+  const off = mode === "off" && !preview && !yulePreview;
   useEffect(() => {
     if (off && powered.current) {
       powered.current = false;
@@ -167,8 +185,12 @@ export function ScreenSaver() {
   }, [off]);
 
   const painting = plan?.painting ?? null;
-  const showArt = (preview || mode === "art") && painting !== null;
-  const shown = showArt || off;
+  const yule = yulePreview ?? (mode === "yule" && plan ? { video: plan.settings.yule.video, volume: plan.settings.yule.volume } : null);
+  const showArt = !yule && (preview || mode === "art") && painting !== null;
+  const shown = showArt || off || yule !== null;
+  // Black behind the fire and the screen off, and still black while either fades away.
+  const [dark, setDark] = useState(false);
+  if (shown && dark !== (off || yule !== null)) setDark(off || yule !== null);
 
   // The story beside the painting, put away whenever the painting goes or changes.
   const [reading, setReading] = useState<string | null>(null);
@@ -179,6 +201,7 @@ export function ScreenSaver() {
     lastTouch.current = Date.now();
     swallowUntil.current = Date.now() + 700;
     setPreview(false);
+    setYulePreview(null);
     modeNow.current = "none";
     setMode("none");
   };
@@ -203,10 +226,11 @@ export function ScreenSaver() {
           : undefined
       }
       onPointerUp={shown ? (e) => (e.target instanceof Element && e.target.closest(KEEP) ? undefined : wake()) : undefined}
-      className={`fixed inset-0 z-[1000] grid place-items-center transition-opacity duration-700 ${shown ? "opacity-100" : "pointer-events-none opacity-0"} ${off ? "bg-black" : "art-mat"}`}
+      className={`fixed inset-0 z-[1000] grid place-items-center transition-opacity duration-700 ${shown ? "opacity-100" : "pointer-events-none opacity-0"} ${dark ? "bg-black" : "art-mat"}`}
       style={{ "--mat": mat.mat, "--core": mat.core, "--shade": mat.shade, "--label-ink": mat.ink, "--label-muted": mat.muted } as CSSProperties}
     >
-      {painting && !off ? (
+      {yule && !off ? <YuleFire key={yule.video} video={yule.video} volume={yule.volume} /> : null}
+      {painting && !off && !yule ? (
         <ArtView key={painting.src} painting={painting} label={label} storyOpen={storyOpen} onStory={(open) => setReading(open ? painting.src : null)} />
       ) : null}
     </div>

@@ -1,6 +1,7 @@
 import { seasonOf, type Season } from "./chores.ts";
 import { birthdayDate, holidayDate, type HolidayRule } from "./holidays.ts";
 import type { LocalDate } from "./time.ts";
+import { DEFAULT_YULE, parseYule, type YuleSettings } from "./yule-log.ts";
 
 /*
  * The art screen saver (Connor, 2026-11-12). Like a Samsung Frame TV: the
@@ -48,6 +49,8 @@ export type ScreenSaverSettings = {
   mat: MatColour;
   /** The museum label (title, artist, year) on the mat under the painting. */
   label: boolean;
+  /** The Christmas fire, shown instead of the paintings while it's on (src/lib/yule-log.ts). */
+  yule: YuleSettings;
 };
 
 export const DEFAULT_SCREEN_SAVER: ScreenSaverSettings = {
@@ -60,6 +63,7 @@ export const DEFAULT_SCREEN_SAVER: ScreenSaverSettings = {
   seasonal: "half",
   mat: "white",
   label: true,
+  yule: DEFAULT_YULE,
 };
 
 export const IDLE_CHOICES = [0, 5, 10, 15, 30, 60] as const;
@@ -113,6 +117,7 @@ export function parseScreenSaver(raw: unknown): ScreenSaverSettings {
     seasonal: v.seasonal === "rarely" || v.seasonal === "half" || v.seasonal === "mostly" ? v.seasonal : d.seasonal,
     mat: v.mat === "white" || v.mat === "cream" || v.mat === "charcoal" ? v.mat : d.mat,
     label: typeof v.label === "boolean" ? v.label : d.label,
+    yule: parseYule(v.yule),
   };
 }
 
@@ -157,8 +162,8 @@ export type SaverInput = {
   appOpen: boolean;
 };
 
-/** Why it's on now, for the screen saver to decide: art, screen off, or nothing. */
-export type SaverMode = "none" | "art" | "off";
+/** Why it's on now, for the screen saver to decide: art, the Yule log fire, screen off, or nothing. */
+export type SaverMode = "none" | "art" | "yule" | "off";
 
 /** Whether a set time covers now (one that crosses midnight belongs to the day it starts on). */
 function inSetTime(t: SetTime, minute: number, weekday: number): boolean {
@@ -173,11 +178,20 @@ function inSetTime(t: SetTime, minute: number, weekday: number): boolean {
  * overnight, the art comes on (or back) once nobody has touched the screen
  * for a short while; the rest of the time it waits the longer idle time.
  * Nothing happens while an app is open, so it never covers a film.
+ *
+ * While the Yule log is on, the fire takes the paintings' place, and it
+ * comes on (or back) after its own short wait at any time of day, since
+ * it's meant to be on for the whole evening. Overnight "Screen off" still
+ * turns the screen off.
  */
 export function saverMode(i: SaverInput): SaverMode {
   if (i.appOpen) return "none";
   const s = i.settings;
   const back = s.backAfterMinutes * 60_000;
+  if (s.yule.on) {
+    if (s.overnight.mode === "off" && inWindow(i.minute, s.overnight.start, s.overnight.end)) return i.idleMs >= back ? "off" : "none";
+    return i.idleMs >= s.yule.backAfterMinutes * 60_000 ? "yule" : "none";
+  }
   if (s.overnight.mode !== "none" && inWindow(i.minute, s.overnight.start, s.overnight.end)) {
     return i.idleMs >= back ? s.overnight.mode : "none";
   }
