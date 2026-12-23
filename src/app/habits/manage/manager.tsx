@@ -330,7 +330,7 @@ function HabitsTab({
             <div className="mt-auto flex border-t border-frame pt-3">
               <button type="button" onClick={remove} className="ml-auto flex min-h-[var(--touch-target)] items-center gap-2 rounded-[var(--radius)] px-4 text-[1.25rem] font-bold text-danger hover:bg-rail">
                 <Trash size="1.25rem" weight="bold" aria-hidden />
-                Delete habit
+                Remove
               </button>
             </div>
           </>
@@ -548,7 +548,7 @@ function HealthTab({
             <div className="mt-auto flex border-t border-frame pt-3">
               <button type="button" onClick={remove} className="ml-auto flex min-h-[var(--touch-target)] items-center gap-2 rounded-[var(--radius)] px-4 text-[1.25rem] font-bold text-danger hover:bg-rail">
                 <Trash size="1.25rem" weight="bold" aria-hidden />
-                Delete tracker
+                Remove
               </button>
             </div>
           </>

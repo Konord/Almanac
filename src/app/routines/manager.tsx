@@ -580,7 +580,7 @@ export function RoutineManager({
                     <Copy size="1.5rem" weight="bold" aria-hidden />
                   </button>
                 )}
-                <button type="button" onClick={removeRoutine} aria-label="Delete this routine" title="Delete this routine" className={`${iconButtonClass} text-danger`}>
+                <button type="button" onClick={removeRoutine} aria-label="Remove this routine" title="Remove this routine" className={`${iconButtonClass} text-danger`}>
                   <Trash size="1.5rem" weight="bold" aria-hidden />
                 </button>
               </div>
@@ -1167,7 +1167,7 @@ function MealEditor({
           aria-label="Mealtime name"
           className="min-h-[var(--touch-target)] min-w-0 flex-1 rounded-[var(--radius)] border-2 border-transparent bg-transparent px-1.5 text-[1.85rem] font-extrabold tracking-[-0.02em] text-ink outline-none hover:border-frame focus:border-ink"
         />
-        <button type="button" onClick={onRemove} aria-label="Delete this mealtime" title="Delete this mealtime" className={`${iconButtonClass} text-danger`}>
+        <button type="button" onClick={onRemove} aria-label="Remove this mealtime" title="Remove this mealtime" className={`${iconButtonClass} text-danger`}>
           <Trash size="1.5rem" weight="bold" aria-hidden />
         </button>
       </div>
