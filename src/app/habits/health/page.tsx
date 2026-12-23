@@ -90,7 +90,7 @@ async function Health({ searchParams }: { searchParams: PageProps<"/habits/healt
 
   const header = (
     <ScreenHeader
-      title="Habits"
+      title="Health"
       sub={member?.name}
       middle={
         // Whose page: everyone as a colour chip, so it's clear how to switch (UI audit M8).

@@ -320,13 +320,13 @@ export function EventForm({
         <div className="flex flex-col gap-2 pt-2 pb-4">
           {confirm ? (
             <div className="flex flex-col gap-2 rounded-[var(--radius-card)] bg-board p-4 shadow-raised">
-              <p className="text-[1.1rem] font-bold text-ink">{confirm === "skip" ? "Skip this date? The other dates stay." : repeating ? "Delete every date of this event?" : "Delete this event?"}</p>
+              <p className="text-[1.1rem] font-bold text-ink">{confirm === "skip" ? "Skip this date? The other dates stay." : repeating ? "Remove every date of this event?" : "Remove this event?"}</p>
               <div className="flex gap-2">
                 <button type="button" onClick={() => setConfirm(null)} className={`${phoneSecondaryClass} flex-1`}>
                   Keep it
                 </button>
                 <button type="button" onClick={remove} disabled={pending} className={`${phonePrimaryClass} flex-1 bg-danger`}>
-                  {confirm === "skip" ? "Skip" : "Delete"}
+                  {confirm === "skip" ? "Skip" : "Remove"}
                 </button>
               </div>
             </div>
@@ -339,7 +339,7 @@ export function EventForm({
               ) : null}
               <button type="button" onClick={() => setConfirm("delete")} className={`${phoneSecondaryClass} flex-1 text-danger`}>
                 <Trash size="1.2rem" weight="bold" aria-hidden />
-                Delete
+                Remove
               </button>
             </div>
           )}

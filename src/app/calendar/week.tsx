@@ -1,3 +1,4 @@
+import { PAST_DAY_WASH } from "@/lib/holiday-theme";
 import Link from "next/link";
 import { Emoji, HandText } from "@/components/ui";
 import { hand, strong } from "@/lib/colours";
@@ -224,6 +225,8 @@ export function WeekView({
   const firstThing = Math.min(...columns.flatMap((c) => c.items.map((i) => i.startMin)), 8 * 60);
   const following = days.includes(today);
   const startMinute = following ? nowMin : firstThing;
+  // Where cards start on the days still to come, so the top of the hours doesn't cut one in half.
+  const cardStarts = [...new Set(columns.filter((c) => !c.pastDay).flatMap((c) => c.items.filter((i) => !i.past).map((i) => i.startMin)))];
   // Two sets of columns: all the days, and with the Daily List out (two days fold to nothing).
   // The grids pick one by the drawer's data-daily-open (.week-cols in globals.css), so it slides.
   const colVars = {
@@ -237,7 +240,7 @@ export function WeekView({
       : c.isToday
       ? "color-mix(in srgb, var(--color-now) 1.5%, var(--color-board))"
       : c.pastDay
-        ? "color-mix(in srgb, var(--color-rail) 60%, var(--color-board))"
+        ? PAST_DAY_WASH
         : "var(--color-board)";
   const hours = Array.from({ length: 24 }, (_, h) => h);
 
@@ -298,7 +301,7 @@ export function WeekView({
             ))}
           </div>
 
-          <WeekScroller key={days[0]} startMinute={startMinute} follow={following ? timeZone : null} label="Hours of the week. Drag or swipe to scroll.">
+          <WeekScroller key={days[0]} startMinute={startMinute} cardStarts={cardStarts} follow={following ? timeZone : null} label="Hours of the week. Drag or swipe to scroll.">
             <div className="week-cols relative grid" style={{ height: `${24 * HOUR_REM}rem` }}>
               {/*
                 The hour lines and times, under the cards. The times sit at

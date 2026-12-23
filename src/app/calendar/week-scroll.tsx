@@ -25,6 +25,8 @@ const SNAP = 15;
 
 /** How far above now (or the first event) the top of the hours sits. */
 const LEAD_MINUTES = 30;
+/** A card that starts at most this much above the top line pulls the top up to show it whole. */
+const PULL_MINUTES = 90;
 /** How often the hours move on with the clock. */
 const FOLLOW_MS = 60_000;
 /** After a touch, the hours stay where they were put for this long before following the clock again. */
@@ -41,16 +43,38 @@ const HOLD_MS = 2 * 60_000;
  * midnight reaches the bottom of the screen it stops there. A touch or
  * scroll pauses this for a couple of minutes.
  */
-export function WeekScroller({ startMinute, follow, children, label }: { startMinute: number; follow: string | null; children: ReactNode; label: string }) {
+export function WeekScroller({
+  startMinute,
+  cardStarts = [],
+  follow,
+  children,
+  label,
+}: {
+  startMinute: number;
+  /** Start minutes of the cards still to come; the top line moves up to the earliest one it would cut. */
+  cardStarts?: number[];
+  follow: string | null;
+  children: ReactNode;
+  label: string;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const lastTouch = useRef(0);
+  // The newest card starts, for the clock-following timer (the page refreshes as cards end).
+  const starts = useRef(cardStarts);
+  useEffect(() => {
+    starts.current = cardStarts;
+  }, [cardStarts]);
 
   const scrollTo = (minute: number, smooth: boolean) => {
     const el = box.current;
     const content = el?.firstElementChild as HTMLElement | null;
     if (!el || !content) return;
+    // Half an hour above now, unless that line would cut a card still under way: then just above that card.
+    let top = minute - LEAD_MINUTES;
+    const cut = starts.current.filter((s) => s < top && s >= top - PULL_MINUTES);
+    if (cut.length > 0) top = Math.min(...cut) - 10;
     // The browser stops at the bottom on its own, so midnight never leaves blank space under it.
-    el.scrollTo({ top: Math.max(0, ((minute - LEAD_MINUTES) / (24 * 60)) * content.offsetHeight), behavior: smooth ? "smooth" : "instant" });
+    el.scrollTo({ top: Math.max(0, (top / (24 * 60)) * content.offsetHeight), behavior: smooth ? "smooth" : "instant" });
   };
 
   // Start near now (or the first event), with half an hour above it.

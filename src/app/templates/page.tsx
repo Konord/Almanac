@@ -16,6 +16,7 @@ import {
   firstParam,
   headerActionWidth,
   primaryActionClass,
+  secondaryActionClass,
 } from "@/components/ui";
 import { FitList } from "@/components/fit-list";
 import { wallTime } from "@/lib/time-text";
@@ -74,17 +75,26 @@ async function Templates({
       <ScreenHeader
         title="Templates"
         sub="for events"
+        // Add beside Save, far right, like the other managers (the Save used to sit inside the card).
         action={
-          <form action={newTemplate}>
-            <input type="hidden" name="returnPath" value="/templates" />
-            <button
-              type="submit"
-              className={`${primaryActionClass} ${headerActionWidth}`}
-            >
-              <Plus size="1.25rem" weight="bold" aria-hidden />
-              Add
-            </button>
-          </form>
+          <>
+            <form action={newTemplate}>
+              <input type="hidden" name="returnPath" value="/templates" />
+              <button type="submit" className={secondaryActionClass}>
+                <Plus size="1.25rem" weight="bold" aria-hidden />
+                Add
+              </button>
+            </form>
+            {editing ? (
+              <button
+                type="submit"
+                form="edit-template"
+                className={`${primaryActionClass} ${headerActionWidth}`}
+              >
+                Save
+              </button>
+            ) : null}
+          </>
         }
       />
       {error ? <Notice tone="error">{error}</Notice> : null}
@@ -256,15 +266,12 @@ function TemplateCard({
         </div>
       </form>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
-        <Button form="edit-template" variant="save">
-          Save
-        </Button>
         <form action={removeTemplate} className="ml-auto">
           <input type="hidden" name="id" value={template.id} />
           <input type="hidden" name="name" value={template.title} />
           <input type="hidden" name="returnTo" value={returnTo} />
           <input type="hidden" name="returnPath" value="/templates" />
-          <Button variant="danger">Delete</Button>
+          <Button variant="danger">Remove</Button>
         </form>
       </div>
     </div>

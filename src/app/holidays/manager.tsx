@@ -307,7 +307,7 @@ function EditorTop({ picker, label, value, onName, autoFocus, onRemove }: { pick
       </label>
       <button type="button" onClick={onRemove} className={`${secondaryActionClass} text-danger!`}>
         <Trash size="1.25rem" aria-hidden />
-        Take it away
+        Remove
       </button>
     </div>
   );
