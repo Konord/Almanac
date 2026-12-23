@@ -234,6 +234,15 @@ export function ScreenSaverTab({
                   ),
                 }))}
               />
+              <Choice<"show" | "hide">
+                label="Name, artist and year"
+                value={value.label ? "show" : "hide"}
+                onChange={(v) => set({ label: v === "show" })}
+                options={[
+                  { value: "show", label: "On the mat" },
+                  { value: "hide", label: "Hidden" },
+                ]}
+              />
             </div>
           </Card>
         </div>

@@ -47,6 +47,8 @@ export type ScreenSaverSettings = {
   /** On ordinary days, how often the painting is seasonal rather than General. */
   seasonal: SeasonalShare;
   mat: MatColour;
+  /** The museum label (title, artist, year) on the mat under the painting. */
+  label: boolean;
   /** The Christmas fire, shown instead of the paintings while it's on (src/lib/yule-log.ts). */
   yule: YuleSettings;
 };
@@ -60,6 +62,7 @@ export const DEFAULT_SCREEN_SAVER: ScreenSaverSettings = {
   every: "day",
   seasonal: "half",
   mat: "white",
+  label: true,
   yule: DEFAULT_YULE,
 };
 
@@ -113,6 +116,7 @@ export function parseScreenSaver(raw: unknown): ScreenSaverSettings {
     every: v.every === "day" || v.every === "twice" || v.every === "2h" || v.every === "start" ? v.every : d.every,
     seasonal: v.seasonal === "rarely" || v.seasonal === "half" || v.seasonal === "mostly" ? v.seasonal : d.seasonal,
     mat: v.mat === "white" || v.mat === "cream" || v.mat === "charcoal" ? v.mat : d.mat,
+    label: typeof v.label === "boolean" ? v.label : d.label,
     yule: parseYule(v.yule),
   };
 }

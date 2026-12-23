@@ -76,6 +76,11 @@ Holiday and birthday folders are named to match them in Almanac (like
 `Halloween`). On the PC the folder is `M:\almanac-art` (pin it to Quick
 access); drag paintings in and they show up without a restart.
 
+Name each painting `Artist - Title (year).jpg`: the screen saver's label on
+the mat reads the title, artist and year from it. A `.txt` file with the same
+name beside a painting (`Artist - Title (year).txt`) is its story, shown when
+someone taps About. Copy the `.txt` files along with the paintings.
+
 ## Stage 3: run it and start on boot
 
 On the server:
