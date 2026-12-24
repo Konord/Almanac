@@ -1,6 +1,5 @@
 "use client";
 
-import { Info, X } from "@phosphor-icons/react";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { screenSaverPlan, type Painting, type SaverPlan } from "@/app/screen-saver/actions";
@@ -15,9 +14,10 @@ import { YuleFire } from "./yule-log";
  * The art screen saver (2026-11-12): a painting in a mat over the whole
  * screen, like a Samsung Frame TV. See src/lib/screen-saver.ts for when it
  * comes on. One tap anywhere goes straight back to Almanac, and that tap
- * never presses anything underneath. The one exception is the museum label
- * on the mat (2026-12-23): its About button opens the painting's story
- * beside it, and Close puts it away again. Overnight it can turn the screen off
+ * never presses anything underneath. The one exception is the brass plate
+ * under the painting (2026-12-24): tapping it opens the painting's story in
+ * a bubble over the painting, and the next tap anywhere else goes back to
+ * Almanac as usual. Overnight it can turn the screen off
  * instead (through the launcher helper on the kitchen PC).
  *
  * It sits in the root layout, so it covers every screen, and it's always
@@ -40,11 +40,10 @@ type YulePreview = { video: string; volume: number };
 
 // The bevel is the same board as the mat, a touch lighter where it's cut, and
 // its faces are shaded toward a darker tone of that same board.
-// The label's words: dark on the white and cream boards, light on charcoal.
-const MAT: Record<MatColour, { mat: string; core: string; shade: string; ink: string; muted: string }> = {
-  white: { mat: "var(--color-mat-white)", core: "var(--color-board)", shade: "var(--color-mat-white-shade)", ink: "var(--color-ink)", muted: "var(--color-ink-muted)" },
-  cream: { mat: "var(--color-mat-cream)", core: "color-mix(in srgb, var(--color-mat-cream) 55%, var(--color-board))", shade: "var(--color-mat-cream-shade)", ink: "var(--color-ink)", muted: "var(--color-ink-muted)" },
-  charcoal: { mat: "var(--color-mat-charcoal)", core: "color-mix(in srgb, var(--color-mat-charcoal) 89%, var(--color-board))", shade: "var(--color-mat-charcoal-shade)", ink: "var(--color-mat-white)", muted: "color-mix(in srgb, var(--color-mat-white) 78%, var(--color-mat-charcoal))" },
+const MAT: Record<MatColour, { mat: string; core: string; shade: string }> = {
+  white: { mat: "var(--color-mat-white)", core: "var(--color-board)", shade: "var(--color-mat-white-shade)" },
+  cream: { mat: "var(--color-mat-cream)", core: "color-mix(in srgb, var(--color-mat-cream) 55%, var(--color-board))", shade: "var(--color-mat-cream-shade)" },
+  charcoal: { mat: "var(--color-mat-charcoal)", core: "color-mix(in srgb, var(--color-mat-charcoal) 89%, var(--color-board))", shade: "var(--color-mat-charcoal-shade)" },
 };
 
 /** Taps on the label and the story stay on the screen saver (they don't count as using Almanac). */
@@ -227,7 +226,7 @@ export function ScreenSaver() {
       }
       onPointerUp={shown ? (e) => (e.target instanceof Element && e.target.closest(KEEP) ? undefined : wake()) : undefined}
       className={`fixed inset-0 z-[1000] grid place-items-center transition-opacity duration-700 ${shown ? "opacity-100" : "pointer-events-none opacity-0"} ${dark ? "bg-black" : "art-mat"}`}
-      style={{ "--mat": mat.mat, "--core": mat.core, "--shade": mat.shade, "--label-ink": mat.ink, "--label-muted": mat.muted } as CSSProperties}
+      style={{ "--mat": mat.mat, "--core": mat.core, "--shade": mat.shade } as CSSProperties}
     >
       {yule && !off ? <YuleFire key={yule.video} video={yule.video} volume={yule.volume} /> : null}
       {painting && !off && !yule ? (
@@ -237,14 +236,15 @@ export function ScreenSaver() {
   );
 }
 
-/** The painting in its mat opening, with the label under it or the story beside it. */
+/** The painting in its mat opening, with the brass plate under it and the story over it. */
 export function ArtView({ painting, label, storyOpen, onStory }: { painting: Painting; label: boolean; storyOpen: boolean; onStory: (open: boolean) => void }) {
   return (
-    <div className={`art-fade-in flex items-center ${storyOpen ? "art-reading gap-[4vw]" : "flex-col"} ${label ? "art-labelled" : ""}`}>
-      <div className="art-opening shrink-0">
-        <Image src={painting.src} width={painting.width} height={painting.height} sizes={storyOpen ? "58vw" : "92vw"} quality={90} alt="" draggable={false} loading="eager" />
+    <div className={`art-fade-in flex flex-col items-center ${label ? "art-labelled" : ""}`}>
+      <div className="art-opening relative shrink-0">
+        <Image src={painting.src} width={painting.width} height={painting.height} sizes="92vw" quality={90} alt="" draggable={false} loading="eager" />
+        {storyOpen ? <Story painting={painting} /> : null}
       </div>
-      {storyOpen ? <Story painting={painting} onClose={() => onStory(false)} /> : label ? <Label painting={painting} onAbout={painting.story ? () => onStory(true) : null} /> : null}
+      {label ? <Plate painting={painting} onTap={painting.story ? () => onStory(!storyOpen) : null} /> : null}
     </div>
   );
 }
@@ -254,59 +254,43 @@ function byLine(p: Painting): string {
   return [p.label.artist, p.label.year].filter(Boolean).join(", ");
 }
 
-/** The museum label under the painting, small and quiet on the mat. */
-function Label({ painting, onAbout }: { painting: Painting; onAbout: (() => void) | null }) {
+/**
+ * The museum plate under the painting (Connor, 2026-12-24): brushed brass
+ * with notched ends and two screws, the title and the painter engraved in
+ * one plain face. When the painting has a story, tapping the plate opens it
+ * (and taps on the plate stay on the screen saver); any other tap goes back
+ * to Almanac as always.
+ */
+function Plate({ painting, onTap }: { painting: Painting; onTap: (() => void) | null }) {
   const by = byLine(painting);
+  const words = (
+    <>
+      <span className="art-engraved block truncate">{painting.label.title}</span>
+      {by ? <span className="art-engraved block truncate">{by}</span> : null}
+    </>
+  );
   return (
-    <div className="art-label flex max-w-[92vw] items-center gap-[1.25rem]">
-      <p className="min-w-0 truncate text-[1.25rem] leading-tight" style={{ color: "var(--label-muted)" }}>
-        <span className="font-bold italic" style={{ color: "var(--label-ink)" }}>
-          {painting.label.title}
-        </span>
-        {by ? <span> · {by}</span> : null}
-      </p>
-      {onAbout ? (
-        <button
-          type="button"
-          data-saver-keep
-          onClick={onAbout}
-          className="flex min-h-12 shrink-0 items-center gap-2 rounded-full border-2 px-4 text-[1.125rem] font-bold"
-          style={{ color: "var(--label-ink)", borderColor: "color-mix(in srgb, var(--label-muted) 45%, transparent)" }}
-        >
-          <Info size="1.375rem" weight="bold" aria-hidden />
-          About
+    <div className="art-plate-shadow">
+      {onTap ? (
+        <button type="button" data-saver-keep onClick={onTap} aria-label={`About ${painting.label.title}`} className="art-plate">
+          {words}
         </button>
-      ) : null}
+      ) : (
+        <div className="art-plate">{words}</div>
+      )}
     </div>
   );
 }
 
-/** The painting's story, beside it on the mat like the card on a gallery wall. */
-function Story({ painting, onClose }: { painting: Painting; onClose: () => void }) {
+/** The story, in a soft dark bubble over the painting. Any tap closes it (and the screen saver) as usual. */
+function Story({ painting }: { painting: Painting }) {
   const by = byLine(painting);
   return (
-    <div data-saver-keep className="art-story flex flex-col gap-[1.1rem] overflow-hidden" style={{ color: "var(--label-ink)" }}>
-      <div className="flex items-start gap-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[1.875rem] leading-tight font-bold italic">{painting.label.title}</h2>
-          {by ? (
-            <p className="mt-1 text-[1.25rem]" style={{ color: "var(--label-muted)" }}>
-              {by}
-            </p>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close the story"
-          className="flex size-12 shrink-0 items-center justify-center rounded-full border-2"
-          style={{ borderColor: "color-mix(in srgb, var(--label-muted) 45%, transparent)" }}
-        >
-          <X size="1.375rem" weight="bold" aria-hidden />
-        </button>
-      </div>
+    <div className="art-story-bubble">
+      <p className="text-[1.375rem] leading-snug">{painting.label.title}</p>
+      {by ? <p className="mb-[0.4rem] text-[1.125rem] opacity-80">{by}</p> : null}
       {painting.story!.map((p, i) => (
-        <p key={i} className="text-[1.25rem] leading-[1.55]">
+        <p key={i} className="text-[1.1875rem] leading-[1.55]">
           {p}
         </p>
       ))}
