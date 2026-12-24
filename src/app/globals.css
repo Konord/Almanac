@@ -77,6 +77,12 @@
   --color-mat-white-shade: var(--color-mat-white-shade, #6d6252);
   --color-mat-cream-shade: var(--color-mat-cream-shade, #6b5634);
   --color-mat-charcoal-shade: var(--color-mat-charcoal-shade, #000000);
+  --color-brass-light: var(--color-brass-light, #ecd38f);
+  --color-brass: var(--color-brass, #c49a48);
+  --color-brass-dark: var(--color-brass-dark, #a27b31);
+  --color-brass-ink: var(--color-brass-ink, #4a320e);
+  --color-story-bubble: var(--color-story-bubble, #16130f);
+  --color-story-bubble-ink: var(--color-story-bubble-ink, #fbf7ee);
 
   /* Corners and shadows (values from src/theme/tokens.ts). */
   --shadow-raised: var(--shadow-raised, 0 1px 3px rgba(30, 35, 45, 0.1));
@@ -256,22 +262,127 @@ img {
   width: auto;
   height: auto;
 }
-/* With the label under it, the painting gives up a strip of mat for it. */
+/* With the plate under it, the painting gives up a strip of mat for it. */
 .art-labelled .art-opening img {
-  max-height: 82vh;
+  max-height: 80vh;
 }
-.art-label {
-  margin-top: 2.2vh;
+/*
+ * The brass plate (Connor's reference, 2026-12-24): brushed gold, the ends
+ * notched in and rounded out, a screw at each end, the words engraved.
+ * The shadow sits on a wrapper because the clip would cut it off.
+ */
+.art-plate-shadow {
+  margin-top: 2.4vh;
+  max-width: 70vw;
+  filter: drop-shadow(0 0.12rem 0.1rem rgb(0 0 0 / 0.35)) drop-shadow(0 0.3rem 0.5rem rgb(0 0 0 / 0.18));
+}
+.art-plate {
+  --end: 1.6rem;
+  --notch: 0.7rem;
+  position: relative;
+  display: flex;
+  min-width: 18rem;
+  max-width: 70vw;
   min-height: 3rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0.55rem calc(var(--end) + 1.9rem);
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='60'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .8 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 60% 120% at 50% 20%, rgb(255 246 214 / 0.55), transparent 70%),
+    linear-gradient(180deg, var(--color-brass-light) 0%, color-mix(in srgb, var(--color-brass-light) 50%, var(--color-brass)) 30%, var(--color-brass) 62%, var(--color-brass-dark) 100%);
+  box-shadow:
+    inset 0 0.09rem 0 color-mix(in srgb, white 70%, var(--color-brass-light)),
+    inset 0 -0.09rem 0 color-mix(in srgb, var(--color-brass-ink) 60%, transparent);
+  /* Fallback where shape() isn't supported: a plain plate with rounded ends. */
+  border-radius: 0.6rem;
+  cursor: default;
 }
-/* Reading the story: the painting moves left and the story sits beside it. */
-.art-reading .art-opening img {
-  max-width: 58vw;
-  max-height: 86vh;
+@supports (clip-path: shape(from 0 0, line to 100% 0, line to 0 100%, close)) {
+  .art-plate {
+    border-radius: 0;
+    clip-path: shape(
+      from var(--end) 0,
+      hline to calc(100% - var(--end)),
+      arc to calc(100% - var(--end) + var(--notch)) var(--notch) of var(--notch) ccw,
+      arc to calc(100% - var(--end) + var(--notch)) calc(100% - var(--notch)) of calc(50% - var(--notch)) cw,
+      arc to calc(100% - var(--end)) 100% of var(--notch) ccw,
+      hline to var(--end),
+      arc to calc(var(--end) - var(--notch)) calc(100% - var(--notch)) of var(--notch) ccw,
+      arc to calc(var(--end) - var(--notch)) var(--notch) of calc(50% - var(--notch)) cw,
+      arc to var(--end) 0 of var(--notch) ccw,
+      close
+    );
+  }
 }
-.art-story {
-  width: 30vw;
-  max-height: 86vh;
+/* The two screws. */
+.art-plate::before,
+.art-plate::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-top: -0.425rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, white 70%, var(--color-brass-light)) 0%, var(--color-brass-light) 30%, var(--color-brass-dark) 70%, var(--color-brass-ink) 100%);
+  box-shadow: 0 0.06rem 0.08rem color-mix(in srgb, var(--color-brass-ink) 60%, transparent);
+}
+.art-plate::before {
+  left: calc(var(--end) + 0.15rem);
+}
+.art-plate::after {
+  right: calc(var(--end) + 0.15rem);
+}
+/* Engraved: dark letters cut into the brass, lit from above. One face, one weight. */
+.art-engraved {
+  max-width: 100%;
+  font-size: 1.1875rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-brass-ink) 90%, var(--color-brass));
+  text-shadow:
+    0 0.06em 0 color-mix(in srgb, white 55%, var(--color-brass-light)),
+    0 -0.04em 0.02em color-mix(in srgb, var(--color-brass-ink) 40%, transparent);
+}
+/* The story over the painting: a soft, dim bubble. */
+.art-story-bubble {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: min(46rem, 86%);
+  max-height: 90%;
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow: hidden;
+  padding: 1.75rem 2rem;
+  border-radius: 1.5rem;
+  color: var(--color-story-bubble-ink);
+  background: color-mix(in srgb, var(--color-story-bubble) 70%, transparent);
+  backdrop-filter: blur(0.6rem);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.35);
+  transform: translate(-50%, -50%);
+  animation: art-bubble-in 0.35s ease-out;
+}
+@keyframes art-bubble-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .art-story-bubble {
+    animation: none;
+  }
 }
 .art-opening::after {
   content: "";
