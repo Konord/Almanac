@@ -37,6 +37,19 @@ test("an end time before the start runs past midnight", () => {
   assert.deepEqual(endOf(ended), { date: "2026-11-11", minute: 60 });
 });
 
+test("a morning end before the start means the same afternoon", () => {
+  const eight: When = { ...nine, start: 8 * 60 };
+  const ended = setEnd(eight, { date: "2026-11-10", minute: 4 * 60 });
+  assert.deepEqual(endOf(ended), { date: "2026-11-10", minute: 16 * 60 });
+  assert.equal(ended.length, 8 * 60);
+});
+
+test("an end that can't fit as pm the same day still runs past midnight", () => {
+  const nine_pm: When = { ...nine, start: 21 * 60 };
+  const ended = setEnd(nine_pm, { date: "2026-11-10", minute: 4 * 60 });
+  assert.deepEqual(endOf(ended), { date: "2026-11-11", minute: 4 * 60 });
+});
+
 test("an end on a later day makes a multi-day event", () => {
   const conference = setEnd({ ...nine, start: 18 * 60 }, { date: "2026-11-12", minute: 12 * 60 });
   assert.equal(conference.length, 42 * 60);

@@ -14,6 +14,7 @@ import { addDays, type LocalDate } from "./time.ts";
  */
 
 const DAY = 24 * 60;
+const HALF_DAY = 12 * 60;
 /** Longest an event can run: four weeks. */
 export const MAX_EVENT_MINUTES = 28 * DAY;
 
@@ -71,13 +72,18 @@ export function setLength(when: When, length: number): When {
 
 /**
  * A new end. The start stays and the length becomes whatever fits. An end
- * time before the start on the same day means it runs past midnight; an
- * end day before the start day moves the whole event back, keeping its length.
+ * time before the start on the same day is read the likely way: a morning
+ * time that would fit as the same afternoon or evening becomes pm (8 am to
+ * "4" is 4 pm, not 4 am the next day; Connor, 2026-12-27); otherwise it runs
+ * past midnight (10 pm to 1 am). An end day before the start day moves the
+ * whole event back, keeping its length.
  */
 export function setEnd(when: When, end: WallTime): When {
   const from = { date: when.date, minute: when.start };
   let length = minutesBetween(from, end);
-  if (length < 0 && end.date === when.date) length += DAY;
+  if (length < 0 && end.date === when.date) {
+    length += end.minute < HALF_DAY && end.minute + HALF_DAY > when.start ? HALF_DAY : DAY;
+  }
   if (length < 0) {
     const start = addMinutes(end, -when.length);
     return { ...when, date: start.date, start: start.minute, anchor: "end" };
