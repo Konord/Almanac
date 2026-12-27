@@ -283,7 +283,8 @@ export function MonthView({
               <span className={`relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col gap-[0.08rem] pt-[0.06rem] ${past ? "opacity-55" : ""}`}>
                 {timed.map((e, n) => (
                   <span key={e.id} data-month-ev hidden={n >= MONTH_CELL_LIMIT} className="flex min-w-0 shrink-0 items-start gap-[0.45rem] pr-[0.15rem]">
-                    <span className="grid size-[1.6rem] shrink-0 place-items-center">
+                    {/* The box is exactly one line of the title tall (1.15rem × 1.15), so the picture sits centred on the first line instead of below it (Connor, 2026-12-27). */}
+                    <span className="grid h-[1.3225rem] w-[1.6rem] shrink-0 place-items-center">
                       <Emoji emoji={eventEmoji(e.icon, e.title)} className="size-[1.45rem]" />
                     </span>
                     {/* Up to two lines where the square has room; MonthFit squeezes them back to one line before it hides anything (UI audit H6). */}
