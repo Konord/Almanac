@@ -94,7 +94,6 @@ export async function TodayPanel({
   routine,
   date,
   autoRoutine,
-  mealsShown,
 }: {
   household: Household;
   today: LocalDate;
@@ -118,11 +117,6 @@ export async function TodayPanel({
    * steps, and this page with those picked.
    */
   autoRoutine?: { at: number; page: number; href: (at: number, page: number) => string };
-  /**
-   * The page already lists the shown day's meals (the Agenda), so the meal
-   * card shows the next meal after that day instead of repeating one.
-   */
-  mealsShown?: boolean;
 }) {
   const { locale, timeZone } = household.settings;
   const supabase = await createClient();
@@ -131,7 +125,7 @@ export async function TodayPanel({
   const [{ lists, todos }, basics, meals, { data: memberRows }, routineData, { data: spotify }, { count: habitCount }, { count: trackerCount }] = await Promise.all([
     loadTodos(),
     loadMealBasics(),
-    loadMeals(today, addDays(listDay, mealsShown ? 2 : 1)),
+    loadMeals(today, addDays(listDay, 1)),
     supabase.from("members").select("id, name, colour"),
     loadRoutines(listDay),
     supabase.from("spotify_connections").select("household_id").maybeSingle(),
@@ -368,8 +362,10 @@ export async function TodayPanel({
     .filter((m) => m.status === "planned" || m.status === "cooked")
     .map((m) => ({ meal: m, at: m.eat_at ?? times.get(m.meal_time_id)?.usual_time ?? "18:00", timeName: times.get(m.meal_time_id)?.name ?? "Meal" }))
     .filter((m) => m.meal.date > today || (endOf.get(m.meal.id) ?? 0) > nowMinutes)
-    // It follows the day being shown: from that day on, or past it when the page lists that day's meals already.
-    .filter((m) => (mealsShown ? m.meal.date > listDay : m.meal.date >= listDay))
+    // It follows the day being shown: the next meal from that day on, even
+    // when the Agenda lists that day's meals too (Connor, 2026-12-28: "It
+    // should just say what the next meal is").
+    .filter((m) => m.meal.date >= listDay)
     .sort((a, b) => (a.meal.date === b.meal.date ? a.at.localeCompare(b.at) : a.meal.date.localeCompare(b.meal.date)));
   const main = upcoming[0];
   const at = (m: (typeof upcoming)[number]) => shortClockTime(zonedToUtc(m.meal.date, m.at, timeZone), locale, timeZone);
