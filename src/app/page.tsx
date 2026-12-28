@@ -412,7 +412,6 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
           returnTo={here}
           date={day}
           day
-          mealsShown
           autoRoutine={
             isToday && !routineOpen && !pending
               ? {
