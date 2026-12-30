@@ -41,7 +41,7 @@ export type HolidayColours = {
   handle: string;
 };
 
-export type HolidayThemeName = "christmas" | "newyear" | "easter" | "familyday" | "thanksgiving" | "halloween" | "birthday";
+export type HolidayThemeName = "christmas" | "newyear" | "easter" | "familyday" | "thanksgiving" | "halloween" | "birthday" | "valentine" | "arbor" | "canada";
 
 export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: HolidayColours }> = {
   christmas: {
@@ -83,51 +83,51 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
   easter: {
     emoji: "🐣",
     colours: {
-      page: "#3A2F57", // deep lilac
+      page: "#E0D0F2", // pastel lilac under the egg bands
       board: "#FBF9F4",
       panel: "#F0EBF4",
       frame: "#E0D8E8",
-      title: "#F7F3FB",
-      titleSoft: "#E3D9F0",
+      title: "#4A3A6B",
+      titleSoft: "#5B4A7C",
       primary: "#6B44A3",
       primaryInk: "#FFFFFF",
       tabOn: "#6B44A3",
       tabOnInk: "#FFFFFF",
       now: "#5E3A93",
       nowOnTint: "#5E3A93",
-      handle: "#E3D9F0",
+      handle: "#5B4A7C",
     },
   },
   familyday: {
     emoji: "🏠",
     colours: {
-      page: "#17344C", // winter navy
-      board: "#F8FAFB",
+      page: "#8FB3CC", // soft blue
+      board: "#FAFCFD",
       panel: "#E8EEF2",
       frame: "#D5DFE6",
-      title: "#F2F6F9",
-      titleSoft: "#D6E3EC",
-      primary: "#1D6583",
+      title: "#12293B",
+      titleSoft: "#27425A",
+      primary: "#1D5673",
       primaryInk: "#FFFFFF",
-      tabOn: "#1D6583",
+      tabOn: "#1D5673",
       tabOnInk: "#FFFFFF",
       now: "#185A75",
       nowOnTint: "#185A75",
-      handle: "#D6E3EC",
+      handle: "#27425A",
     },
   },
   thanksgiving: {
     emoji: "🦃",
     colours: {
-      page: "#3B2517", // walnut
+      page: "#6A3312", // burnt orange-brown
       board: "#FBF7F1",
       panel: "#F1E8DC",
       frame: "#E2D5C4",
       title: "#F8F1E6",
       titleSoft: "#EBDCC5",
-      primary: "#9A4416",
+      primary: "#A84A16",
       primaryInk: "#FFFFFF",
-      tabOn: "#9A4416",
+      tabOn: "#A84A16",
       tabOnInk: "#FFFFFF",
       now: "#8A3B12",
       nowOnTint: "#8A3B12",
@@ -137,19 +137,73 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
   birthday: {
     emoji: "🎂",
     colours: {
-      page: "#4A1A3A", // berry
-      board: "#FCF8F9",
-      panel: "#F4E8EE",
-      frame: "#E8D6DF",
-      title: "#FBF2F6",
-      titleSoft: "#F0D6E3",
-      primary: "#A3295F",
+      page: "#FFFFFF", // white, like wrapping paper
+      board: "#FFFFFF",
+      panel: "#F1F3F6",
+      frame: "#E3E6EA",
+      title: "#23262B",
+      titleSoft: "#4E535B",
+      primary: "#C9231A",
       primaryInk: "#FFFFFF",
-      tabOn: "#A3295F",
+      tabOn: "#C9231A",
       tabOnInk: "#FFFFFF",
-      now: "#922454",
-      nowOnTint: "#922454",
-      handle: "#F0D6E3",
+      now: "#B81F17",
+      nowOnTint: "#B81F17",
+      handle: "#4E535B",
+    },
+  },
+  valentine: {
+    emoji: "💝",
+    colours: {
+      page: "#FBE3EA", // pale pink
+      board: "#FFFDFD",
+      panel: "#F8EDF0",
+      frame: "#EDD9E0",
+      title: "#7A1F3D",
+      titleSoft: "#93405A",
+      primary: "#C22D5B",
+      primaryInk: "#FFFFFF",
+      tabOn: "#C22D5B",
+      tabOnInk: "#FFFFFF",
+      now: "#A82550",
+      nowOnTint: "#A82550",
+      handle: "#93405A",
+    },
+  },
+  arbor: {
+    emoji: "🌳",
+    colours: {
+      page: "#2E5E3C", // leaf green
+      board: "#FBFDF9",
+      panel: "#EAF1E4",
+      frame: "#D8E4D0",
+      title: "#F3F8EE",
+      titleSoft: "#D5E6CC",
+      primary: "#3A7436",
+      primaryInk: "#FFFFFF",
+      tabOn: "#3A7436",
+      tabOnInk: "#FFFFFF",
+      now: "#2F6E3A",
+      nowOnTint: "#2F6E3A",
+      handle: "#D5E6CC",
+    },
+  },
+  canada: {
+    emoji: "🍁",
+    colours: {
+      page: "#B3202A", // flag red
+      board: "#FFFDFD",
+      panel: "#F7ECEC",
+      frame: "#EBD8D9",
+      title: "#FFFFFF",
+      titleSoft: "#FBDADD",
+      primary: "#7E141C",
+      primaryInk: "#FFFFFF",
+      tabOn: "#7E141C",
+      tabOnInk: "#FFFFFF",
+      now: "#7E141C",
+      nowOnTint: "#7E141C",
+      handle: "#FBDADD",
     },
   },
   halloween: {
@@ -199,6 +253,9 @@ export function themeFor(name: string): HolidayThemeName | null {
   if (/\bhalloween\b/.test(n)) return "halloween";
   if (/\bfamily day\b/.test(n)) return "familyday";
   if (/\bthanksgiving\b/.test(n)) return "thanksgiving";
+  if (/\bvalentine/.test(n)) return "valentine";
+  if (/\barbor day\b/.test(n)) return "arbor";
+  if (/\bcanada day\b/.test(n)) return "canada";
   return null;
 }
 

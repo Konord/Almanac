@@ -2,6 +2,7 @@ import { getHousehold } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
 import { localDateOf } from "@/lib/time";
 import { HOLIDAY_READY_ATTR, HOLIDAY_THEMES, themeOn } from "@/lib/holiday-theme";
+import { HOLIDAY_PATTERNS, patternVariables } from "@/lib/holiday-patterns";
 import { loadSpecialDays } from "@/app/holidays/data";
 import { brightTheme, colorVariables, SIZE_TOKEN_KEYS, themeToCssVariables, type Theme, type ThemeTokens } from "./tokens";
 
@@ -33,6 +34,8 @@ export async function HouseholdTheme() {
   const theme = themeOn(today, specialDays.get(today) ?? [], (members ?? []).map((m) => m.name), household.settings.holidayThemes);
   // Only on screens that opted in (see HOLIDAY_READY_ATTR): the others still have content straight on the rail.
   const holiday = theme ? cssRules(colorVariables(HOLIDAY_THEMES[theme].colours)) : [];
+  // The pattern behind the page is our own fixed CSS (an inline SVG tile or gradients), so it skips the plain-value check.
+  if (theme) holiday.push(...Object.entries(patternVariables(HOLIDAY_PATTERNS[theme])).map(([name, value]) => `${name}: ${value};`));
 
   // Handwriting off: family-written things use the normal font too.
   if (!household.settings.handwriting) rules.push("--almanac-font-hand: var(--font-sans);");
