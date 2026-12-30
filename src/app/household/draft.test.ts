@@ -45,5 +45,5 @@ test("apps are checked with the rest of the settings", () => {
 });
 test("quiet hours need a start and an end", () => {
   assert.match(draftProblem({ ...base, sounds: { ...DEFAULT_SOUNDS, quietTo: "" } }) ?? "", /quiet hours/);
-  assert.equal(draftProblem({ ...base, sounds: { ...DEFAULT_SOUNDS, muted: true, quietFrom: "22:30", quietTo: "06:15" } }), null);
+  assert.equal(draftProblem({ ...base, sounds: { ...DEFAULT_SOUNDS, volume: "soft", quietFrom: "22:30", quietTo: "06:15" } }), null);
 });

@@ -20,6 +20,7 @@ import { ScreenSaverTab, type ArtOverview, type ScreenSaverView } from "./screen
 import { SpotifyTab, type SpotifyInfo } from "./spotify-tab";
 import { WeatherTab, type WeatherInfo } from "./weather-tab";
 import { setScreenSaverHere, useScreenSaverHere } from "@/components/screen-saver-here";
+import { setSoundsHere, useSoundsHere } from "@/lib/sfx";
 import { useLauncher } from "@/components/launcher-store";
 import type { MemberDraft, SettingsDraft } from "./draft";
 
@@ -94,10 +95,16 @@ export function SettingsEditor({
   const hereSaved = hereNow === "on" || (hereNow === null && Boolean(helper));
   const [hereDraft, setHereDraft] = useState<boolean | null>(null);
   const here = hereDraft ?? hereSaved;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || here !== hereSaved;
+  // The same for sounds: on for this screen or not, on by default only on the kitchen PC.
+  const soundsNow = useSoundsHere();
+  const soundsSaved = soundsNow === "on" || (soundsNow === null && Boolean(helper));
+  const [soundsDraft, setSoundsDraft] = useState<boolean | null>(null);
+  const soundsHere = soundsDraft ?? soundsSaved;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || here !== hereSaved || soundsHere !== soundsSaved;
   const guard = useUnsavedChanges(dirty, () => {
     setDraft(initial);
     setHereDraft(null);
+    setSoundsDraft(null);
   });
 
   const set = (changes: Partial<SettingsDraft>) => {
@@ -121,6 +128,8 @@ export function SettingsEditor({
     }
     if (here !== hereSaved) setScreenSaverHere(here ? "on" : "off");
     setHereDraft(null);
+    if (soundsHere !== soundsSaved) setSoundsHere(soundsHere ? "on" : "off");
+    setSoundsDraft(null);
     // Only when the saved data changed, since only then does the editor start afresh.
     if (!then && JSON.stringify(draft) !== JSON.stringify(initial)) placeAfterSave = { tab, view, selected, page };
     guard.saved(then);
@@ -128,6 +137,7 @@ export function SettingsEditor({
   const undo = () => {
     setDraft(initial);
     setHereDraft(null);
+    setSoundsDraft(null);
     setError(null);
     setSelected(initial.members[0]?.id ?? null);
   };
@@ -336,8 +346,9 @@ export function SettingsEditor({
 
               <SettingsCard title="Sounds and themes">
                 <div className="grid grid-cols-2 gap-x-4">
-                  <Field label="Sound">
-                    <Toggle label="Sound" value={draft.sounds.muted ? "mute" : "on"} onChange={(v) => setSounds({ muted: v === "mute" })} options={[{ value: "mute", label: "Mute" }, { value: "on", label: "On" }]} />
+                  {/* About this one screen (kept in this browser): on for the kitchen screen, off elsewhere. */}
+                  <Field label="Sounds on this screen">
+                    <Toggle label="Sounds on this screen" value={soundsHere ? "on" : "off"} onChange={(v) => setSoundsDraft(v === "on")} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
                   </Field>
                   <Field label="Holiday themes">
                     <Toggle label="Holiday themes" value={draft.holidayThemes ? "on" : "off"} onChange={(v) => set({ holidayThemes: v === "on" })} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
@@ -351,9 +362,8 @@ export function SettingsEditor({
                       <TimeField value={draft.sounds.quietTo} onChange={(t) => setSounds({ quietTo: t })} step={5} aria-label="Quiet hours end" className={timePickClass} />
                     </div>
                   </Field>
-                  <Field label="Output device">
-                    {/* The screen's own speaker is the only place sounds can go for now. */}
-                    <div className={`${editorInputClass} flex items-center truncate !text-[1.25rem]`}>Screen speaker</div>
+                  <Field label="Volume">
+                    <Toggle label="Volume" value={draft.sounds.volume} onChange={(volume) => setSounds({ volume })} options={[{ value: "soft", label: "Soft" }, { value: "medium", label: "Mid" }, { value: "loud", label: "Loud" }]} />
                   </Field>
                 </div>
                 <div className="mt-auto flex items-center gap-4 pt-[0.6rem]">

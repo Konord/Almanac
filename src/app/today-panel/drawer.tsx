@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { useEdgeSwipe, useSwipeAway } from "@/components/edge-swipe";
 import { DAILY_OPEN_COOKIE } from "@/lib/panel-boxes";
+import { sfx } from "@/lib/sfx";
 
 /*
  * The Daily List on Week and Month (Connor, 2026-11-16): it slides in from
@@ -40,6 +41,7 @@ export function DailyListDrawer({
 }) {
   const [open, setOpenState] = useState(initialOpen);
   const setOpen = (next: boolean) => {
+    if (next !== open) sfx(next ? "open" : "close");
     setOpenState(next);
     document.cookie = `${DAILY_OPEN_COOKIE}=${next ? "1" : "0"}; path=/; max-age=${YEAR}; samesite=lax`;
   };

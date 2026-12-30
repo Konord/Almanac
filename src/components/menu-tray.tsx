@@ -1,5 +1,6 @@
 "use client";
 
+import { sfx } from "@/lib/sfx";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -72,10 +73,14 @@ export function MenuTray({ section }: { section: Section }) {
   const open = tier > 0;
 
   const openTo = (to: Tier) => {
-    if (tier === 0) setCalendarHref(lastDisplayHref());
+    if (tier === 0) {
+      setCalendarHref(lastDisplayHref());
+      sfx("open");
+    }
     setTier(to === 2 && !hasApps ? 1 : to);
   };
-  const close = () => {
+  const close = (quiet = false) => {
+    if (tier > 0 && !quiet) sfx("close");
     setTier(0);
     clearLaunchProblem();
   };
@@ -90,7 +95,8 @@ export function MenuTray({ section }: { section: Section }) {
   // Restart the auto-hide countdown. Called on open and on every touch inside the tray.
   function keepOpen() {
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(close, AUTO_HIDE_MS);
+    // Nobody touched it: it goes away without a sound.
+    timer.current = setTimeout(() => close(true), AUTO_HIDE_MS);
   }
 
   useEffect(() => {
@@ -153,7 +159,7 @@ export function MenuTray({ section }: { section: Section }) {
       {/* A see-through layer behind the tray: tapping it closes the tray. */}
       <div
         aria-hidden
-        onClick={close}
+        onClick={() => close()}
         className={`fixed inset-0 z-40 bg-ink/12 transition-opacity duration-200 ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
       />
 
@@ -222,7 +228,7 @@ export function MenuTray({ section }: { section: Section }) {
                 key={s}
                 href={s === "calendar" ? calendarHref : href}
                 aria-current={active ? "page" : undefined}
-                onClick={close}
+                onClick={() => close()}
                 className={`flex min-h-30 w-30 flex-col items-center justify-start gap-[0.35rem] rounded-[1.25rem] px-[0.4rem] pt-3 pb-[0.45rem] text-[1.25rem] font-bold ${
                   active ? "bg-rail text-ink" : "text-ink-soft hover:bg-rail"
                 }`}

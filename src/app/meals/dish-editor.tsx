@@ -281,7 +281,7 @@ function RemoveDish({ id, name, returnTo }: { id: string; name: string; returnTo
   const danger = "inline-flex min-h-[var(--touch-target)] items-center gap-2 rounded-[var(--radius)] px-5 text-lg font-bold";
   if (!asking) {
     return (
-      <button type="button" onClick={() => setAsking(true)} className={`${danger} border-2 border-danger bg-board text-danger`}>
+      <button type="button" data-sound="none" onClick={() => setAsking(true)} className={`${danger} border-2 border-danger bg-board text-danger`}>
         <Trash size="1.375rem" aria-hidden />
         Remove dish
       </button>

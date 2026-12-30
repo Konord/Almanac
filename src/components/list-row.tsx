@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowsClockwise, Check, HourglassMedium, PencilSimple } from "@phosphor-icons/react";
+import { sfx } from "@/lib/sfx";
 
 /*
  * One row of a list, the same everywhere a list is ticked off: the Daily
@@ -25,12 +26,28 @@ import { ArrowsClockwise, Check, HourglassMedium, PencilSimple } from "@phosphor
  *   there's no stroke: a quick 160 ms fade. Then the tick is saved.
  * - `onTick` (for lists that keep their ticked rows, like groceries): the
  *   row stays and shows `done`; the list saves it.
+ *
+ * Sounds (lib/sfx.ts, kitchen screen only): a pencil scratch with the
+ * stroke, a small flourish after it when that was the last open row of its
+ * list, and a soft pluck for an untick.
  */
 
 const STROKE_MS = 400;
 const HOLD_MS = 180;
 const LEAVE_MS = 300;
 const QUICK_MS = 160;
+
+/**
+ * True when no other row of this row's list is still to do: the row being
+ * ticked is the last one. Rows mark themselves with data-open (a row with
+ * a tick) or data-ticks-open (a row with a tick per person).
+ */
+export function lastOpenRow(inside: Element): boolean {
+  const row = inside.closest("li");
+  const list = row?.parentElement;
+  if (!row || !list) return false;
+  return ![...list.children].some((other) => other !== row && (other.matches('[data-open="true"]') || other.querySelector('[data-ticks-open="true"]') !== null));
+}
 
 /**
  * What a swipe to the left shows on a Daily List row (Connor, 2026-12-15):
@@ -113,20 +130,27 @@ export function ListRow({
     });
   };
 
-  const onTap = () => {
+  const onTap = (event: ReactMouseEvent<HTMLElement>) => {
     if (!tick) return;
     if (tick.onTick) {
+      sfx(done ? "untick" : "cross");
       tick.onTick();
       return;
     }
     if (busy.current) return;
     busy.current = true;
+    const last = !done && lastOpenRow(event.currentTarget);
     // Unticking a done row, or reduced motion: no stroke, just fold away.
     if (done || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      sfx(done ? "untick" : "cross");
+      if (last) sfx("done", { delay: QUICK_MS / 1000 });
       setPhase("leaving");
       setTimeout(save, done ? LEAVE_MS : QUICK_MS);
       return;
     }
+    // The pencil goes with the stroke; the flourish comes as the stroke lands.
+    sfx("cross");
+    if (last) sfx("done", { delay: (STROKE_MS + HOLD_MS / 2) / 1000 });
     setPhase("ticked");
     // Next frame, so the stroke starts from nothing and draws across.
     requestAnimationFrame(() => setPhase("scratching"));
@@ -154,6 +178,8 @@ export function ListRow({
   const state = `${done ? "text-ink-muted" : ""} ${phase === "scratching" || phase === "leaving" ? "is-scratching" : ""} ${phase === "leaving" ? "is-leaving" : ""} ${
     highlight ? "rounded-xl bg-[color-mix(in_srgb,var(--color-meal)_45%,white)]" : ""
   }`;
+  // Still to do (for "was that the last one?"): it has a tick and hasn't been ticked.
+  const stillOpen = Boolean(tick) && !done && phase === "open";
   const lineUp = `flex min-h-[var(--touch-target)] min-w-0 items-center ${page ? "gap-3 py-[0.2rem]" : "gap-4"}`;
   const content = (
     <>
@@ -193,9 +219,13 @@ export function ListRow({
   );
 
   if (!swipe || swipe.length === 0)
-    return <li className={`scratch-row border-b border-frame last:border-b-0 ${lineUp} ${state}`}>{content}</li>;
+    return (
+      <li data-open={stillOpen} className={`scratch-row border-b border-frame last:border-b-0 ${lineUp} ${state}`}>
+        {content}
+      </li>
+    );
   return (
-    <SwipeRow actions={swipe} className={`scratch-row relative min-w-0 overflow-hidden border-b border-frame last:border-b-0 ${state}`} lineUp={lineUp}>
+    <SwipeRow actions={swipe} open={stillOpen} className={`scratch-row relative min-w-0 overflow-hidden border-b border-frame last:border-b-0 ${state}`} lineUp={lineUp}>
       {content}
     </SwipeRow>
   );
@@ -206,7 +236,7 @@ export function ListRow({
  * icons; a tap anywhere else, or a slide back, closes it. A slide that
  * moved the row doesn't also tick it or open it.
  */
-function SwipeRow({ actions, className, lineUp, children }: { actions: SwipeAction[]; className: string; lineUp: string; children: ReactNode }) {
+function SwipeRow({ actions, open: stillOpen, className, lineUp, children }: { actions: SwipeAction[]; open: boolean; className: string; lineUp: string; children: ReactNode }) {
   const width = actions.length * SWIPE_BUTTON_REM;
   const [open, setOpen] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
@@ -258,7 +288,7 @@ function SwipeRow({ actions, className, lineUp, children }: { actions: SwipeActi
 
   const offset = drag !== null ? `${drag}px` : open ? `-${width}rem` : "0px";
   return (
-    <li ref={row} className={className}>
+    <li ref={row} data-open={stillOpen} className={className}>
       <div aria-hidden={!open} className="absolute inset-y-0 right-0 flex items-stretch" style={{ width: `${width}rem` }}>
         {actions.map((a) => {
           const Icon = SWIPE_ICON[a.kind];

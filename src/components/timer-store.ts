@@ -1,3 +1,4 @@
+import { sfx } from "@/lib/sfx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 /*
@@ -106,14 +107,18 @@ export function timeLeft(timer: KitchenTimer, now: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
 
-/** Rings (a few soft beeps, no sound files needed) when a timer reaches zero. */
+/** Rings when a timer reaches zero: the chime on the kitchen screen, a few soft beeps (no sound files needed) anywhere else. */
 export function useAlarm(timers: KitchenTimer[], now: number) {
   useEffect(() => {
     if (now === 0) return;
     const due = timers.filter((t) => !t.rang && t.endsAt <= now);
     if (due.length === 0) return;
     write(read().map((t) => (due.some((d) => d.id === t.id) ? { ...t, rang: true } : t)));
-    beep();
+    // The two-bell chime, three times, where this screen has sounds on (even in quiet hours: someone set this timer). Otherwise the old beeps.
+    if (sfx("timer", { evenInQuietHours: true })) {
+      sfx("timer", { evenInQuietHours: true, delay: 2.3 });
+      sfx("timer", { evenInQuietHours: true, delay: 4.6 });
+    } else beep();
   }, [timers, now]);
 }
 
