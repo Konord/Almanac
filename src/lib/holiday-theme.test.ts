@@ -32,11 +32,12 @@ test("holiday themes never touch person colours", () => {
   }
 });
 
-test("Christmas colours run Dec 24 through New Year's Day", () => {
+test("Christmas colours run Dec 24 to 30, then New Year's on the 31st and 1st", () => {
   assert.equal(themeOn("2026-12-23", [], [], true), null);
   assert.equal(themeOn("2026-12-24", [], [], true), "christmas");
-  assert.equal(themeOn("2026-12-31", [], [], true), "christmas");
-  assert.equal(themeOn("2027-01-01", [], [], true), "christmas");
+  assert.equal(themeOn("2026-12-30", [], [], true), "christmas");
+  assert.equal(themeOn("2026-12-31", [], [], true), "newyear");
+  assert.equal(themeOn("2027-01-01", [], [], true), "newyear");
   assert.equal(themeOn("2027-01-02", [], [], true), null);
   assert.equal(themeOn("2026-12-25", [], [], false), null);
 });

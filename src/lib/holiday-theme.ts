@@ -11,7 +11,8 @@
  * look the same whatever the day.
  *
  * Whole-screen spans (Connor, 2026-12-23): the Christmas look runs from
- * Dec 24 through New Year's Day, Easter from Good Friday through Easter
+ * Dec 24 to Dec 30, and New Year's Eve and Day get black and gold (Connor,
+ * 2026-12-30); Easter from Good Friday through Easter
  * Monday. Family Day, Thanksgiving and Halloween get their own colours on
  * the day, and so does a family member's birthday. No ribbons, no countdown.
  *
@@ -39,7 +40,7 @@ export type HolidayColours = {
   handle: string;
 };
 
-export type HolidayThemeName = "christmas" | "easter" | "familyday" | "thanksgiving" | "halloween" | "birthday";
+export type HolidayThemeName = "christmas" | "newyear" | "easter" | "familyday" | "thanksgiving" | "halloween" | "birthday";
 
 export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: HolidayColours }> = {
   christmas: {
@@ -58,6 +59,24 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
       now: "#A31D2B",
       nowOnTint: "#A31D2B",
       handle: "#E8E0D0",
+    },
+  },
+  newyear: {
+    emoji: "🥂",
+    colours: {
+      rail: "#15130F", // black
+      board: "#FBFAF7",
+      panel: "#EEEBE3",
+      frame: "#DDD8CC",
+      title: "#F2DFA6", // gold
+      titleSoft: "#D8D4CC", // silver
+      primary: "#C9A227",
+      primaryInk: "#15130F",
+      tabOn: "#C9A227",
+      tabOnInk: "#15130F",
+      now: "#7A5C0E",
+      nowOnTint: "#7A5C0E",
+      handle: "#D8D4CC",
     },
   },
   easter: {
@@ -190,7 +209,8 @@ export function themeFor(name: string): HolidayThemeName | null {
 export function themeOn(date: LocalDate, specials: readonly HolidayToday[], family: readonly string[], enabled: boolean): HolidayThemeName | null {
   if (!enabled) return null;
   const md = date.slice(5);
-  if (md >= "12-24" || md === "01-01") return "christmas";
+  if (md === "12-31" || md === "01-01") return "newyear";
+  if (md >= "12-24") return "christmas";
   const easter = easterSunday(Number(date.slice(0, 4)));
   if (date >= addDays(easter, -2) && date <= addDays(easter, 1)) return "easter";
   for (const s of specials) {
