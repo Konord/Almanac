@@ -31,8 +31,11 @@ import { eventsOnDay, isAllDayStyle, isPointEvent, minutesIntoDay } from "./cale
 import { AgendaFit } from "./agenda/fit";
 import { RefreshAt } from "./agenda/refresh-at";
 import { AllDayStrip, ComingUp, EventCard, MealCard, type AgendaEvent, type AgendaMeal, type AllDayChip, type ComingUpItem } from "./agenda/parts";
-import { RoutineBand, type BandChip, type BandPill, type BandView } from "./agenda/routine-band";
-import { bandChanges, bandLayout, personState } from "@/lib/routine-band";
+import { RoutineCard, TuckEye, TuckStack, routineLook, type RoutineChip, type RoutineView, type Underneath } from "./agenda/routine-card";
+import { FlipBack } from "./agenda/flip-back";
+import { bandChanges, groupState, personState } from "@/lib/routine-band";
+import { tuckSlots, tucksOnTop } from "@/lib/agenda-tuck";
+import { cardColours, cardHeight } from "./agenda/parts";
 
 /**
  * Today (the Agenda), in the Glance look (docs/glance/SPEC.md, "Finalized
@@ -47,10 +50,13 @@ import { bandChanges, bandLayout, personState } from "@/lib/routine-band";
  *   - right, 36rem: the dinner card above the Daily List (and the other
  *     boxes it flips to).
  *
- * Routines aren't among the events (Connor, 2026-12-15). Today's routine
- * band sits above them instead (Connor, 2026-12-23, replacing the Routines
- * switch): what's on, coming up or running late, with a ring per person;
- * tapping a person opens their checklist on the right.
+ * Routines are cards at their set times among the events, and meals at
+ * their set times (Connor, 2026-12-30, replacing the routine band). Where
+ * an event runs over a routine or a meal, the event sits on top and the
+ * other shows as a slim notch past its right edge (src/lib/agenda-tuck.ts):
+ * `?tuck=up` (the eye in the all-day row) brings every routine and meal to
+ * the front, `?lift=<slot>` (a tapped notch) just one slot; both go back
+ * by themselves after five minutes.
  *
  * `?date=2026-11-20` shows another day the same way (tapping a day on
  * Month opens it here): that day's events, kinds of day and routines, with
@@ -106,7 +112,6 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   const todaySpecials = (await loadSpecialDays(day, day)).get(day) ?? [];
   // The person filter is left out for now (Connor, 2026-11-16): everyone's things show.
   const shown = items;
-  const shownMembers = members;
   const colourOf = new Map(members.map((m) => [m.id, m.colour]));
   const coloursOf = (ids: string[]) => ids.flatMap((id) => (colourOf.has(id) ? [colourOf.get(id)!] : []));
 
@@ -136,20 +141,76 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   const startOf = (e: CalendarItem) => (localDateOf(new Date(e.starts_at), timeZone) < day ? 0 : minutesIntoDay(new Date(e.starts_at), timeZone));
   const endOf = (e: CalendarItem) => (localDateOf(new Date(e.ends_at), timeZone) > day ? 24 * 60 : minutesIntoDay(new Date(e.ends_at), timeZone));
 
-  // Meals float around the day's plans. Routines don't: they sit at their set times.
-  const memberIds = new Set(shownMembers.map((m) => m.id));
-  const placedMeals = placeTodayMeals(
-    todayMeals,
-    mealBasics,
-    timed.filter((e) => !isPointEvent(e)).map((e) => ({ startMin: startOf(e), endMin: endOf(e), title: e.title, memberIds: e.member_ids.filter((id) => memberIds.has(id)) })),
-  );
+  // Meals and routines sit at their set times; an event over one tucks it behind (Connor, 2026-12-30).
+  const placedMeals = placeTodayMeals(todayMeals, mealBasics, []);
   // Events and meals in time order; the next event still to start gets "IN 20 MIN".
   const nextEvent = timed
     .filter((e) => isToday && new Date(e.starts_at).getTime() > now.getTime())
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+  // --- Routines: cards at their set times (Connor, 2026-12-30) ---------------
+  const clock = (minutes: number) => shortClockTime(zonedToUtc(day, hhmm(minutes), timeZone), locale, timeZone);
+  const bandGroups = routineGroups(routineData, day).map((g) => ({
+    key: g.key,
+    startMin: g.window.startMin,
+    endMin: g.window.endMin,
+    template: g.template,
+    people: g.people.map((p) => ({
+      memberId: p.member.id,
+      member: p.member,
+      finished: p.ended || p.routine.progress.complete,
+      done: p.routine.progress.done,
+      total: p.routine.progress.total,
+      // Late lasts until this person's next routine starts (Connor, 2026-12-23).
+      nextStartMin: routinesAt(routineData, p.member.id, day).find((r) => r.window.startMin > g.window.startMin)?.window.startMin ?? null,
+    })),
+  }));
+  // While routines are flipped to the front, opening a checklist keeps them there.
+  const allFlipped = firstParam(params.tuck) === "up";
+  const lifted = firstParam(params.lift) ?? null;
+  const flipQuery = [allFlipped ? "tuck=up" : "", lifted ? `lift=${encodeURIComponent(lifted)}` : ""].filter(Boolean).join("&");
+  const checklistHref = (templateId: string, memberId: string) => withHere(`routine=${templateId}&member=${memberId}${flipQuery ? `&${flipQuery}` : ""}`);
+  const routineCards = (): Card[] =>
+    bandGroups.map((g) => {
+      const chipOf = (p: (typeof g.people)[number]): RoutineChip => ({
+        key: p.memberId,
+        label: p.member.name,
+        colours: [p.member.colour],
+        href: checklistHref(g.template.id, p.memberId),
+        done: p.done,
+        total: p.total,
+        state: personState(p, g.startMin, g.endMin, nowMin),
+      });
+      // A Together routine is one list: one chip with everyone's colours and the shared count.
+      const first = g.people.find((p) => !p.finished) ?? g.people[0];
+      const states = g.people.map((p) => personState(p, g.startMin, g.endMin, nowMin));
+      return {
+        kind: "routine",
+        startMin: g.startMin,
+        endMin: g.endMin,
+        // Over once its time is up, unless someone is still running late on it.
+        gone: isToday && nowMin >= g.endMin && !states.includes("late"),
+        routine: {
+          key: g.key,
+          title: g.template.name,
+          emoji: eventEmoji(null, g.template.name, KIND_EMOJI[g.template.kind]),
+          state: isToday ? groupState(g, nowMin) : null,
+          start: clock(g.startMin),
+          until: untilText(zonedToUtc(day, hhmm(Math.min(g.endMin, 24 * 60 - 1)), timeZone), locale, timeZone),
+          minutes: g.endMin - g.startMin,
+          // One person: their colour, faded. Several (or Together): grey.
+          colour: g.people.length === 1 && !g.template.together ? g.people[0].member.colour : null,
+          editHref: `/routines?open=${g.template.id}&member=${g.people[0].memberId}`,
+          chips: g.template.together
+            ? [{ ...chipOf(first), key: "together", label: "Everyone", colours: g.people.map((p) => p.member.colour) }]
+            : g.people.map(chipOf),
+        },
+      };
+    });
+
   type Card =
-    | { kind: "event"; startMin: number; gone: boolean; event: AgendaEvent }
-    | { kind: "meal"; startMin: number; gone: boolean; meal: AgendaMeal };
+    | { kind: "event"; startMin: number; endMin: number; colours: string[]; gone: boolean; event: AgendaEvent }
+    | { kind: "meal"; startMin: number; endMin: number; gone: boolean; meal: AgendaMeal; colour: string | null }
+    | { kind: "routine"; startMin: number; endMin: number; gone: boolean; routine: RoutineView };
   const cards: Card[] = [
     ...timed.map((e): Card => {
       const startMin = startOf(e);
@@ -159,6 +220,8 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
       return {
         kind: "event",
         startMin,
+        endMin: point ? startMin : endOf(e),
+        colours: coloursOf(e.member_ids),
         gone: past,
         event: {
           key: e.id,
@@ -185,6 +248,8 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
         return {
           kind: "meal",
           startMin: m.eatStart,
+          endMin: m.eatEnd,
+          colour: m.cookId ? (colourOf.get(m.cookId) ?? null) : null,
           gone,
           meal: {
             key: `meal:${m.id}`,
@@ -198,6 +263,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
           },
         };
       }),
+    ...routineCards(),
   ].sort((a, b) => a.startMin - b.startMin);
   // What's over has slipped off the top: only what's on or still to come shows.
   const ahead = cards.filter((c) => !c.gone);
@@ -275,60 +341,50 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   const addHref = withHere(`add=${day}&start=${hhmm(nextSlot)}`);
   // Which box the right-hand card shows (each screen remembers the last one picked).
   const panelTab = firstParam(params.box);
-  const drawCard = (c: Card) =>
-    c.kind === "event" ? <EventCard key={c.event.key} event={c.event} /> : <MealCard key={c.meal.key} meal={c.meal} />;
+  const cardKey = (c: Card) => (c.kind === "event" ? c.event.key : c.kind === "meal" ? c.meal.key : c.routine.key);
+  const drawCard = (c: Card, nested = false) =>
+    c.kind === "event" ? (
+      <EventCard key={c.event.key} event={c.event} nested={nested} />
+    ) : c.kind === "meal" ? (
+      <MealCard key={c.meal.key} meal={c.meal} nested={nested} />
+    ) : (
+      <RoutineCard key={c.routine.key} routine={c.routine} nested={nested} />
+    );
+  // What shows of a card underneath: its colour, nothing else.
+  const underneath = (c: Card): Underneath =>
+    c.kind === "event"
+      ? { key: c.event.key, label: c.event.title, tint: cardColours(c.colours).tint }
+      : c.kind === "meal"
+        ? { key: c.meal.key, label: c.meal.label, tint: "var(--color-meal)" }
+        : { key: c.routine.key, label: c.routine.title, tint: routineLook(c.routine.colour).tint };
+  // Events over routines and meals share a slot; the rest are one card after another.
+  const slots = tuckSlots(ahead.map((c) => ({ key: cardKey(c), layer: c.kind === "event" ? ("event" as const) : ("tuck" as const), startMin: c.startMin, endMin: c.endMin, card: c })));
+  const hasStacks = slots.some((s) => s.kind === "stack");
+  /** The page with routines flipped to the front everywhere, in one slot, or nowhere. */
+  const flipHref = (all: boolean, lift: string | null) => {
+    const q = [all ? "tuck=up" : "", lift ? `lift=${encodeURIComponent(lift)}` : ""].filter(Boolean).join("&");
+    return q ? withHere(q) : here;
+  };
+  const drawSlot = (slot: (typeof slots)[number]) => {
+    if (slot.kind === "one") return drawCard(slot.item.card);
+    const onTop = tucksOnTop(slot.key, allFlipped, lifted);
+    const front = (onTop ? slot.tucks : slot.events).map((x) => x.card);
+    const under = (onTop ? slot.events : slot.tucks).map((x) => x.card);
+    // A layer's height: its cards (as tall as their length, a meal 4.25rem) and the 1rem gaps between them.
+    const layerRem = (cs: Card[]) => cs.reduce((n, c) => n + (c.kind === "meal" ? 4.25 : parseFloat(cardHeight(c.kind === "event" ? c.event.minutes : c.routine.minutes) ?? "6")), 0) + (cs.length - 1);
+    return (
+      <TuckStack
+        key={`slot:${slot.key}`}
+        minHeight={`${Math.max(layerRem(front), layerRem(under))}rem`}
+        front={front.map((c) => drawCard(c, true))}
+        under={under.map(underneath)}
+        // Tapping the notch flips this slot (or flips it back if it was the one lifted).
+        flipHref={flipHref(allFlipped, lifted === slot.key ? null : slot.key)}
+        past={front.every((c) => c.kind === "meal" && c.meal.past)}
+      />
+    );
+  };
 
-  // --- The routine band: what's on, coming up or running late (Connor, 2026-12-23) ---
-  const clock = (minutes: number) => shortClockTime(zonedToUtc(day, hhmm(minutes), timeZone), locale, timeZone);
-  const bandGroups = isToday
-    ? routineGroups(routineData, day).map((g) => ({
-        key: g.key,
-        startMin: g.window.startMin,
-        endMin: g.window.endMin,
-        template: g.template,
-        people: g.people.map((p) => ({
-          memberId: p.member.id,
-          member: p.member,
-          finished: p.ended || p.routine.progress.complete,
-          done: p.routine.progress.done,
-          total: p.routine.progress.total,
-          // Late lasts until this person's next routine starts (Connor, 2026-12-23).
-          nextStartMin: routinesAt(routineData, p.member.id, day).find((r) => r.window.startMin > g.window.startMin)?.window.startMin ?? null,
-        })),
-      }))
-    : [];
-  const band = bandLayout(bandGroups, nowMin);
-  const routineEmoji = (t: (typeof bandGroups)[number]["template"]) => eventEmoji(null, t.name, KIND_EMOJI[t.kind]);
-  const checklistHref = (templateId: string, memberId: string) => withHere(`routine=${templateId}&member=${memberId}`);
-  const bandViews: BandView[] = band.bands.map(({ group: g, state }) => {
-    const chipOf = (p: (typeof g.people)[number]): BandChip => ({
-      key: p.memberId,
-      label: p.member.name,
-      colours: [p.member.colour],
-      href: checklistHref(g.template.id, p.memberId),
-      done: p.done,
-      total: p.total,
-      state: personState(p, g.startMin, g.endMin, nowMin),
-    });
-    // A Together routine is one list: one chip with everyone's colours and the shared count.
-    const first = g.people.find((p) => !p.finished) ?? g.people[0];
-    return {
-      key: g.key,
-      title: g.template.name,
-      emoji: routineEmoji(g.template),
-      state,
-      start: clock(g.startMin),
-      until: clock(Math.min(g.endMin, 24 * 60 - 1)),
-      editHref: `/routines?open=${g.template.id}&member=${g.people[0].memberId}`,
-      chips: g.template.together
-        ? [{ ...chipOf(first), key: "together", label: "Everyone", colours: g.people.map((p) => p.member.colour) }]
-        : g.people.map(chipOf),
-    };
-  });
-  const bandPills: BandPill[] = band.pills.map(({ group: g, left }) => {
-    const late = g.people.find((p) => personState(p, g.startMin, g.endMin, nowMin) === "late") ?? g.people[0];
-    return { key: g.key, title: g.template.name, emoji: routineEmoji(g.template), left, href: checklistHref(g.template.id, late.memberId) };
-  });
   // When the next thing ends, the page asks again so it slips off the top.
   const endsAhead = isToday
     ? [
@@ -347,6 +403,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
       <HolidayColoursHere />
       <WallRefresh timeZone={timeZone} />
       <RefreshAt times={endsAhead} />
+      {allFlipped || lifted ? <FlipBack flipKey={flipQuery} href={here} /> : null}
       <ScreenHeader
         title={hero ? hero.title : weekday}
         sub={monthDay}
@@ -386,15 +443,14 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
 
       <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_36rem]">
         <AgendaFit className="flex min-h-[30rem] min-w-0 flex-col gap-4 overflow-hidden rounded-[var(--radius-card)] bg-board px-[1.4rem] py-5 shadow-raised lg:min-h-0">
-          <AllDayStrip chips={chips} />
-          <RoutineBand bands={bandViews} pills={bandPills} />
+          <AllDayStrip chips={chips} end={hasStacks ? <TuckEye href={flipHref(!allFlipped, null)} on={allFlipped} /> : undefined} />
           {/* The cards may scroll by touch when the day is full, with no scrollbar (Connor, 2026-12-15, like the Week hours). */}
           <section
             data-cards
             aria-label="Today"
             className="flex min-h-0 shrink-0 touch-pan-y flex-col gap-4 overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {ahead.map(drawCard)}
+            {slots.map(drawSlot)}
           </section>
           <button
             type="button"
