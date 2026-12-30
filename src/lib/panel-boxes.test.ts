@@ -19,10 +19,17 @@ test("the Agenda has no Up next", () => {
   assert.ok(!panelBoxes(null, lists, true).some((b) => b.id === "upnext"));
 });
 
-test("a household's pick keeps the usual order", () => {
+test("a household's pick keeps its own order", () => {
   assert.deepEqual(
     panelBoxes(["bucket", "groc", "today"], lists, false).map((b) => b.id),
-    ["today", "groc", "bucket"],
+    ["bucket", "groc", "today"],
+  );
+});
+
+test("a list that's gone drops out of the pick", () => {
+  assert.deepEqual(
+    panelBoxes(["today", "11111111-1111-1111-1111-111111111111", "groc", "groc"], lists, false).map((b) => b.id),
+    ["today", "groc"],
   );
 });
 

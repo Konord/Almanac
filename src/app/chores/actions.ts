@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DEFAULT_SETTINGS, requireHousehold, type Household } from "@/lib/household";
-import { allBoxes, panelBoxes } from "@/lib/panel-boxes";
+import { panelBoxes } from "@/lib/panel-boxes";
 import { createClient } from "@/lib/supabase/server";
 import { localDateOf } from "@/lib/time";
 import { skipChoreNow } from "./skip";
@@ -306,11 +306,8 @@ async function setInRotation(household: Household, listId: string, on: boolean) 
   const boxId = all.find((l) => l.id === listId)?.is_chores ? "bucket" : listId;
   const before = panelBoxes(household.settings.panelBoxes, all, false).map((b) => b.id);
   if (before.includes(boxId) === on) return;
-  const wanted = new Set(on ? [...before, boxId] : before.filter((id) => id !== boxId));
-  // Keep the usual order (allBoxes); there's always at least the Daily List.
-  const next = allBoxes(all)
-    .map((b) => b.id)
-    .filter((id) => wanted.has(id));
+  // A list put in goes last; the rest keep the order set in Settings. There's always at least the Daily List.
+  const next = on ? [...before, boxId] : before.filter((id) => id !== boxId);
   const settings = { ...DEFAULT_SETTINGS, ...household.settings, panelBoxes: next.length ? next : ["today"] };
   const { error } = await supabase.from("households").update({ settings }).eq("id", household.id);
   if (error) throw error;

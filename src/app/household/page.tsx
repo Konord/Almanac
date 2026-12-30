@@ -5,6 +5,7 @@ import { allBoxes, panelBoxes } from "@/lib/panel-boxes";
 import { createClient } from "@/lib/supabase/server";
 import type { SettingsDraft } from "./draft";
 import { SettingsEditor } from "./editor";
+import { SettingsLock } from "./settings-lock";
 import { listArt } from "@/lib/art-folder";
 import { folderUse } from "@/lib/screen-saver";
 import type { ArtOverview } from "./screen-saver-tab";
@@ -122,5 +123,10 @@ async function HouseholdContent() {
     weather: settings.weather,
   };
 
-  return <SettingsEditor key={JSON.stringify(initial)} initial={initial} boxes={allBoxes(lists ?? [])} mealTimes={mealTimes ?? []} art={overview} spotify={spotify} weather={{ pollenKey: pollenKey() !== null }} />;
+  const hasParentPin = initial.members.some((m) => m.role === "parent" && m.hasPin);
+  return (
+    <SettingsLock hasPin={hasParentPin}>
+      <SettingsEditor key={JSON.stringify(initial)} initial={initial} boxes={allBoxes(lists ?? [])} mealTimes={mealTimes ?? []} art={overview} spotify={spotify} weather={{ pollenKey: pollenKey() !== null }} />
+    </SettingsLock>
+  );
 }

@@ -3,21 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { requireHousehold } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
-import { PIN, wallpaperLink } from "@/lib/wallpapers";
+import { wallpaperLink } from "@/lib/wallpapers";
 
 /*
- * Living wallpapers: checking a parent's PIN, and adding or taking away a
- * wallpaper. The database checks the PIN again on every change, so the
+ * Living wallpapers: adding or taking away a wallpaper (the PIN pad's
+ * check is in src/components/parent-pin-actions.ts). The database checks the PIN again on every change, so the
  * list can't be changed without it, whatever the screen does.
  */
-
-export async function checkParentPin(pin: string): Promise<boolean> {
-  await requireHousehold();
-  if (!PIN.test(pin)) return false;
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("verify_parent_pin", { pin });
-  return data === true;
-}
 
 /** What YouTube says about a link, if it can be reached from here. */
 type Found = { video: string | null; channel: string | null; title: string | null; live: boolean; embeddable: boolean | null };
