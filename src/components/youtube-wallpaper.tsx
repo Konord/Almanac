@@ -199,3 +199,73 @@ export function YouTubeWallpaper({
     </div>
   );
 }
+
+/**
+ * A video file from the wallpapers folder (src/lib/wallpaper-folder.ts),
+ * over the whole screen, looping, with its sound. If the browser holds the
+ * sound back it plays silently with "Tap for sound", like the YouTube ones.
+ */
+export function VideoFileWallpaper({ src, volume }: { src: string; volume: number }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [burning, setBurning] = useState(false);
+  const [needsTap, setNeedsTap] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    const v = video.current;
+    if (!v || needsTap) return;
+    v.volume = Math.min(1, volume / 100);
+    v.muted = volume === 0;
+  }, [volume, needsTap]);
+
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    v.volume = Math.min(1, volume / 100);
+    v.muted = volume === 0;
+    v.play().catch(() => {
+      // Sound held back: play it muted instead.
+      v.muted = true;
+      v.play().catch(() => setProblem("This video can't be played here."));
+      if (volume > 0) setNeedsTap(true);
+    });
+    // Only when the file changes; the volume has its own effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src]);
+
+  return (
+    <div className="absolute inset-0 overflow-hidden bg-black">
+      <video
+        ref={video}
+        src={src}
+        loop
+        playsInline
+        preload="auto"
+        onPlaying={() => setBurning(true)}
+        onError={() => setProblem("This video can't be played here. MP4 files work best.")}
+        className={`pointer-events-none absolute inset-0 size-full object-cover transition-opacity duration-1000 ${burning ? "opacity-100" : "opacity-0"}`}
+      />
+      {problem ? <p className="absolute inset-x-0 bottom-[12vh] text-center text-2xl text-white/80">{problem}</p> : null}
+      {needsTap ? (
+        <button
+          type="button"
+          data-saver-keep
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            const v = video.current;
+            if (v) {
+              v.muted = false;
+              v.volume = Math.min(1, volume / 100);
+            }
+            setNeedsTap(false);
+          }}
+          className="absolute right-[2vw] bottom-[3vh] flex min-h-[var(--touch-target)] items-center gap-2 rounded-full bg-black/45 px-5 text-xl font-bold text-white/90"
+        >
+          <SpeakerSimpleHigh size="1.5rem" weight="fill" aria-hidden />
+          Tap for sound
+        </button>
+      ) : null}
+    </div>
+  );
+}

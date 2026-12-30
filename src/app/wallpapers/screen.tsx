@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Backspace, Check, LockSimple, Plus, SpeakerSimpleSlash, X } from "@phosphor-icons/react";
 import { Emoji, ScreenHeader, segItemClass, segTrackClass, editorInputClass, fieldLabelClass, headerActionWidth, primaryActionClass, secondaryActionClass } from "@/components/ui";
 import { Pager } from "@/components/pager";
-import { YouTubeWallpaper } from "@/components/youtube-wallpaper";
+import { VideoFileWallpaper, YouTubeWallpaper } from "@/components/youtube-wallpaper";
 import { setWallpaperPlaying } from "@/components/wallpaper-playing";
 import { lastDisplayHref } from "@/components/remember-display";
 import { PIN, WALLPAPER_ICONS, WALLPAPER_VOLUMES, WALLPAPERS_PER_PAGE, volumeLabel, wallpaperThumbnail, type Wallpaper } from "@/lib/wallpapers";
@@ -164,7 +164,10 @@ function WallpaperCard({ wallpaper: w, pin, onPlay }: { wallpaper: Wallpaper; pi
     <div className="relative flex size-full min-h-40 flex-col overflow-hidden rounded-[var(--radius-card)] bg-board shadow-raised">
       <button type="button" onClick={onPlay} disabled={pin !== null} aria-label={`Play ${w.name}`} className="flex min-h-0 flex-1 flex-col text-left disabled:cursor-default">
         <span className="relative min-h-0 flex-1 overflow-hidden bg-ink">
-          {thumb ? (
+          {!thumb && w.file ? (
+            // No picture beside the file: a frame from 30 seconds in.
+            <video src={`${w.file}#t=30`} muted playsInline preload="metadata" className="absolute inset-0 size-full object-cover" />
+          ) : thumb ? (
             // YouTube's own still of the video.
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -190,7 +193,10 @@ function WallpaperCard({ wallpaper: w, pin, onPlay }: { wallpaper: Wallpaper; pi
         </span>
       </button>
 
-      {pin !== null && !confirm ? (
+      {pin !== null && w.file ? (
+        <span className="absolute top-3 right-3 rounded-full bg-board px-3 py-1.5 text-base font-bold text-ink-muted shadow-raised">In the folder</span>
+      ) : null}
+      {pin !== null && !w.file && !confirm ? (
         <button
           type="button"
           aria-label={`Take ${w.name} away`}
@@ -261,7 +267,11 @@ function Playing({ wallpaper: w, volume, onStop }: { wallpaper: Wallpaper; volum
         onStop();
       }}
     >
-      <YouTubeWallpaper video={w.videoId} channel={w.channelId} volume={volume} cantPlay="This one can't be played right now. It may have stopped streaming." />
+      {w.file ? (
+        <VideoFileWallpaper src={w.file} volume={volume} />
+      ) : (
+        <YouTubeWallpaper video={w.videoId} channel={w.channelId} volume={volume} cantPlay="This one can't be played right now. It may have stopped streaming." />
+      )}
     </div>
   );
 }

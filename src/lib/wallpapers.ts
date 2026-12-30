@@ -6,8 +6,9 @@ import { youTubeId } from "./yule-log.ts";
  * the kitchen screen can show full screen. It's a walled garden: only what's
  * on the list plays, and adding to the list needs a parent's PIN.
  *
- * A wallpaper is either one video (a long video or a live stream), or a
- * channel, which shows whatever that channel is streaming live right now,
+ * A wallpaper is a video file from the wallpapers folder on the server
+ * (WALLPAPER_FOLDER, src/lib/wallpaper-folder.ts), one YouTube video (a long
+ * video or a live stream), or a YouTube channel, which shows whatever that channel is streaming live right now,
  * so a cam that restarts its stream with a new link keeps working.
  *
  * This file holds the plain rules, so they can be tested.
@@ -20,6 +21,9 @@ export type Wallpaper = {
   videoId: string | null;
   channelId: string | null;
   live: boolean;
+  /** A video file in the wallpapers folder on the server: its address, and its card's picture if it has one. */
+  file: string | null;
+  poster: string | null;
 };
 
 /** What a pasted link points at: a video, a channel, or a channel's @handle (found on the server). */
@@ -49,7 +53,8 @@ export function wallpaperLink(text: string): WallpaperLink | null {
 }
 
 /** The picture for a wallpaper's card: YouTube's still of the video, or none for a channel. */
-export function wallpaperThumbnail(w: Pick<Wallpaper, "videoId">): string | null {
+export function wallpaperThumbnail(w: Pick<Wallpaper, "videoId"> & Partial<Pick<Wallpaper, "poster">>): string | null {
+  if (w.poster) return w.poster;
   // hq720 is 16:9 with no black bands; a few videos only have the smaller mqdefault (see the card).
   return w.videoId ? `https://i.ytimg.com/vi/${w.videoId}/hq720.jpg` : null;
 }
