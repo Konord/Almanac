@@ -42,11 +42,18 @@ security definer
 set search_path = ''
 as $$
   insert into public.wallpapers (household_id, name, icon, video_id, live, sort_order) values
+    -- Long videos (they start again when they end)
     (hid, 'Yule log', '🔥', 'w3j6dMm1-fU', false, 0),
-    (hid, 'Jellyfish', '🪼', 'eQ_foBERmzA', true, 1),
-    (hid, 'Coral reef', '🐠', 'DHUnz4dyb54', true, 2),
-    (hid, 'Sheep barn', '🐑', 'SnHke968zAA', true, 3),
-    (hid, 'Eagle nest', '🦅', 'y-kJZZvi8Gg', true, 4);
+    (hid, 'Christmas cabin', '🎄', '_CPBoGSKT0E', false, 1),
+    (hid, 'Snowy window', '❄️', 'v_waduKEJmI', false, 2),
+    (hid, 'Aquarium', '🐠', 'NccwPo4NWVA', false, 3),
+    (hid, 'Autumn stream', '🍁', 'hp7lQ3AbeUs', false, 4),
+    (hid, 'Ocean waves', '🌊', 'WHPEKLQID4U', false, 5),
+    -- Live cams
+    (hid, 'Jellyfish', '🪼', 'eQ_foBERmzA', true, 6),
+    (hid, 'Coral reef', '🐟', 'DHUnz4dyb54', true, 7),
+    (hid, 'Sheep barn', '🐑', 'SnHke968zAA', true, 8),
+    (hid, 'Eagle nest', '🦅', 'y-kJZZvi8Gg', true, 9);
 $$;
 revoke execute on function public.add_starter_wallpapers(uuid) from public, anon, authenticated;
 

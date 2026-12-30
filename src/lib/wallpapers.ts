@@ -54,11 +54,11 @@ export function wallpaperThumbnail(w: Pick<Wallpaper, "videoId">): string | null
   return w.videoId ? `https://i.ytimg.com/vi/${w.videoId}/hq720.jpg` : null;
 }
 
-/** Cards on one page of the picker (two rows of four: nothing scrolls). */
-export const WALLPAPERS_PER_PAGE = 8;
+/** Cards on one page of the picker (two rows of five: nothing scrolls). */
+export const WALLPAPERS_PER_PAGE = 10;
 
 /** Pictures to pick from for a new wallpaper. */
-export const WALLPAPER_ICONS = ["🔥", "🐠", "🪼", "🐑", "🦅", "🐄", "🐧", "🦉", "🌊", "❄️", "📺"] as const;
+export const WALLPAPER_ICONS = ["🔥", "🎄", "❄️", "🐠", "🪼", "🐑", "🦅", "🐄", "🍁", "🌊", "📺"] as const;
 
 export const WALLPAPER_VOLUMES = [0, 25, 50, 100] as const;
 export const volumeLabel = (v: number) => (v === 0 ? "Off" : v === 25 ? "Quiet" : v === 50 ? "Medium" : "Loud");

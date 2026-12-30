@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Backspace, Check, House, LockSimple, Plus, X } from "@phosphor-icons/react";
-import { Emoji, ScreenHeader, editorInputClass, fieldLabelClass, headerActionWidth, primaryActionClass, secondaryActionClass } from "@/components/ui";
+import { Backspace, Check, LockSimple, Plus, SpeakerSimpleSlash, X } from "@phosphor-icons/react";
+import { Emoji, ScreenHeader, segItemClass, segTrackClass, editorInputClass, fieldLabelClass, headerActionWidth, primaryActionClass, secondaryActionClass } from "@/components/ui";
 import { Pager } from "@/components/pager";
 import { YouTubeWallpaper } from "@/components/youtube-wallpaper";
 import { setWallpaperPlaying } from "@/components/wallpaper-playing";
@@ -14,9 +14,9 @@ import { addWallpaper, checkParentPin, lookUpWallpaper, removeWallpaper } from "
 
 /*
  * Living wallpapers (Connor, 2026-12-30). A page of cards, two rows of
- * four (more turn the page, nothing scrolls); a tap plays one full screen.
- * On the full screen a tap shows the controls for a few seconds: back to
- * the wallpapers, back to Almanac, and how loud.
+ * five (more turn the page, nothing scrolls); a tap plays one full screen,
+ * like a screen saver you turn on: no buttons on it, and one tap ends it
+ * and goes back to Almanac's calendar. How loud is picked in the header.
  *
  * "Manage" asks for a parent's PIN, then lets you add a YouTube link or
  * take a wallpaper away. The PIN is kept only while managing, and the
@@ -24,7 +24,6 @@ import { addWallpaper, checkParentPin, lookUpWallpaper, removeWallpaper } from "
  */
 
 const VOLUME_KEY = "almanac-wallpaper-volume";
-const CONTROLS_MS = 6000;
 
 function savedVolume(): number {
   try {
@@ -38,7 +37,22 @@ function savedVolume(): number {
 }
 
 export function WallpapersScreen({ wallpapers, hasPin }: { wallpapers: Wallpaper[]; hasPin: boolean }) {
+  const router = useRouter();
   const [playing, setPlaying] = useState<Wallpaper | null>(null);
+  // Read after the page has drawn (the server can't see this screen's saved volume).
+  const [volume, setVolume] = useState<number | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setVolume(savedVolume()), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const pickVolume = (v: number) => {
+    setVolume(v);
+    try {
+      window.localStorage.setItem(VOLUME_KEY, String(v));
+    } catch {
+      // Private browsing: just for now.
+    }
+  };
   const [page, setPage] = useState(0);
   // The parent's PIN while managing (null: not managing).
   const [pin, setPin] = useState<string | null>(null);
@@ -58,6 +72,15 @@ export function WallpapersScreen({ wallpapers, hasPin }: { wallpapers: Wallpaper
         title="Wallpapers"
         sub={managing ? "Managing" : undefined}
         nav={<Pager page={p} pages={pages} onPage={setPage} />}
+        tabs={
+          <div role="group" aria-label="Sound" className={segTrackClass}>
+            {WALLPAPER_VOLUMES.map((v) => (
+              <button key={v} type="button" aria-pressed={volume === v} onClick={() => pickVolume(v)} className={segItemClass(volume === v)}>
+                {v === 0 ? <SpeakerSimpleSlash size="1.25rem" weight="bold" aria-label="Sound off" /> : volumeLabel(v)}
+              </button>
+            ))}
+          </div>
+        }
         action={
           managing ? (
             <button type="button" onClick={() => setPin(null)} className={`${primaryActionClass} ${headerActionWidth}`}>
@@ -73,7 +96,7 @@ export function WallpapersScreen({ wallpapers, hasPin }: { wallpapers: Wallpaper
         }
       />
 
-      <ul className="grid min-h-0 flex-1 grid-cols-2 gap-5 lg:grid-cols-4 lg:grid-rows-2">
+      <ul className="grid min-h-0 flex-1 grid-cols-2 gap-5 lg:grid-cols-5 lg:grid-rows-2">
         {shown.map((w) => (
           <li key={w.id} className="min-h-0">
             <WallpaperCard wallpaper={w} pin={pin} onPlay={() => setPlaying(w)} />
@@ -96,7 +119,16 @@ export function WallpapersScreen({ wallpapers, hasPin }: { wallpapers: Wallpaper
         ) : null}
       </ul>
 
-      {playing ? <Playing wallpaper={playing} onStop={() => setPlaying(null)} /> : null}
+      {playing ? (
+        <Playing
+          wallpaper={playing}
+          volume={volume ?? 50}
+          onStop={() => {
+            setPlaying(null);
+            router.push(lastDisplayHref());
+          }}
+        />
+      ) : null}
       {asking ? (
         <PinDialog
           hasPin={hasPin}
@@ -197,91 +229,40 @@ function WallpaperCard({ wallpaper: w, pin, onPlay }: { wallpaper: Wallpaper; pi
   );
 }
 
-/** One wallpaper over the whole screen. A tap shows the controls for a few seconds. */
-function Playing({ wallpaper: w, onStop }: { wallpaper: Wallpaper; onStop: () => void }) {
-  const router = useRouter();
-  // Only ever drawn after a tap, never on the server, so it can read the saved volume.
-  const [volume, setVolume] = useState(savedVolume);
-  const [controls, setControls] = useState(true);
-  const hide = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  const showControls = () => {
-    setControls(true);
-    clearTimeout(hide.current);
-    hide.current = setTimeout(() => setControls(false), CONTROLS_MS);
-  };
-
+/**
+ * One wallpaper over the whole screen, like a screen saver: no buttons,
+ * and one tap (or a key) ends it. The tap that ends it never presses
+ * anything on the screen underneath.
+ */
+function Playing({ wallpaper: w, volume, onStop }: { wallpaper: Wallpaper; volume: number; onStop: () => void }) {
+  const stop = useRef(onStop);
+  useEffect(() => {
+    stop.current = onStop;
+  });
   useEffect(() => {
     setWallpaperPlaying(true);
-    hide.current = setTimeout(() => setControls(false), CONTROLS_MS);
+    const key = () => stop.current();
+    window.addEventListener("keydown", key);
     return () => {
       setWallpaperPlaying(false);
-      clearTimeout(hide.current);
+      window.removeEventListener("keydown", key);
     };
   }, []);
 
-  const pick = (v: number) => {
-    setVolume(v);
-    try {
-      window.localStorage.setItem(VOLUME_KEY, String(v));
-    } catch {
-      // Private browsing: just for now.
-    }
-    showControls();
-  };
-
-  // Controls keep the tap to themselves (it doesn't also hide them).
-  const own = { onPointerUp: (e: React.PointerEvent) => e.stopPropagation() };
-
   return (
-    <div role="dialog" aria-label={w.name} className="fixed inset-0 z-[900] bg-black">
-      <YouTubeWallpaper video={w.videoId} channel={w.channelId} volume={volume} cantPlay="This one can't be played right now. It may have stopped streaming." />
-      <div className="absolute inset-0" onPointerUp={() => (controls ? setControls(false) : showControls())} />
-      <div className={`pointer-events-none absolute inset-0 transition-opacity duration-300 ${controls ? "opacity-100" : "opacity-0"}`}>
-        <div className={`absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/60 to-transparent px-8 pt-6 pb-16 ${controls ? "pointer-events-auto" : ""}`}>
-          <OverlayButton onClick={onStop} {...own}>
-            <ArrowLeft size="1.5rem" weight="bold" aria-hidden />
-            Wallpapers
-          </OverlayButton>
-          <OverlayButton
-            onClick={() => {
-              onStop();
-              router.push(lastDisplayHref());
-            }}
-            {...own}
-          >
-            <House size="1.5rem" weight="bold" aria-hidden />
-            Almanac
-          </OverlayButton>
-        </div>
-        <div className={`absolute inset-x-0 bottom-0 flex items-center gap-4 bg-gradient-to-t from-black/60 to-transparent px-8 pt-16 pb-6 ${controls ? "pointer-events-auto" : ""}`}>
-          {w.icon ? <Emoji emoji={w.icon} className="size-12" /> : null}
-          <span className="min-w-0 truncate text-3xl font-bold text-white">{w.name}</span>
-          {w.live ? <LiveBadge /> : null}
-          <div className="ml-auto flex items-center gap-2" role="group" aria-label="Sound">
-            {WALLPAPER_VOLUMES.map((v) => (
-              <OverlayButton key={v} pressed={volume === v} onClick={() => pick(v)} {...own}>
-                {volumeLabel(v)}
-              </OverlayButton>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function OverlayButton({ children, onClick, pressed, onPointerUp }: { children: ReactNode; onClick: () => void; pressed?: boolean; onPointerUp?: (e: React.PointerEvent) => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={onClick}
-      onPointerUp={onPointerUp}
-      className={`flex min-h-[var(--touch-target)] items-center gap-2 rounded-full px-5 text-xl font-bold ${pressed ? "bg-white text-black" : "bg-black/45 text-white"}`}
+    // Ends on the click, the last event of a tap, so nothing underneath gets it once this is gone.
+    <div
+      role="dialog"
+      aria-label={w.name}
+      className="fixed inset-0 z-[900] bg-black"
+      onClick={(e) => {
+        // A tap on the "Tap for sound" button is the player's own.
+        if (e.target instanceof Element && e.target.closest("[data-saver-keep]")) return;
+        onStop();
+      }}
     >
-      {children}
-    </button>
+      <YouTubeWallpaper video={w.videoId} channel={w.channelId} volume={volume} cantPlay="This one can't be played right now. It may have stopped streaming." />
+    </div>
   );
 }
 
