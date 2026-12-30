@@ -3,7 +3,7 @@
 import { Pager } from "@/components/pager";
 import { useEffect, useState, type ReactNode } from "react";
 import { HouseLine, Plus, SignOut } from "@phosphor-icons/react";
-import { ColourDot, EmptyState, ScreenHeader, SoftLink, Toggle, editorInputClass, secondaryActionClass, segItemClass, segTrackClass } from "@/components/ui";
+import { ColourDot, EmptyState, ScreenHeader, SoftLink, Toggle, editorInputClass, fieldLabelClass, secondaryActionClass, segItemClass, segTrackClass } from "@/components/ui";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { TimeField } from "@/components/touch-pickers";
 import { useFitRows } from "@/components/use-fit-rows";
@@ -15,7 +15,8 @@ import { signOut } from "@/app/login/actions";
 import { useSearchParams } from "next/navigation";
 import { saveHousehold } from "./actions";
 import { AppsTab } from "./apps-tab";
-import { Field, SettingsCard, chipClass } from "./fields";
+import { Choice, Field, SettingsCard, chipClass } from "./fields";
+import { CURRENCIES, TIME_ZONES, withCurrent } from "./places";
 import { ScreenSaverTab, type ArtOverview, type ScreenSaverView } from "./screen-saver-tab";
 import { SpotifyTab, type SpotifyInfo } from "./spotify-tab";
 import { WeatherTab, type WeatherInfo } from "./weather-tab";
@@ -28,11 +29,12 @@ import type { MemberDraft, SettingsDraft } from "./draft";
  * People | Household | Apps | Screen saver | Spotify | Weather, and one Save at the
  * far right. Nothing scrolls.
  *
- *   - Household (the mock): the people column on the left (colour dots,
- *     no avatars, and the picked person's editor under the list), then
- *     four cards: Household, Calendar, Today panel, Sounds and themes.
- *   - People: the same people and editor with more room (the list on the
- *     left, the person on the right).
+ *   - People: the only place people are edited (the list on the left,
+ *     the picked person on the right).
+ *   - Household: Household (name, time zone and currency as chips, and a
+ *     small Account row), Measures, Calendar, then Today panel and Sounds
+ *     and themes. The people column it used to have was a second copy of
+ *     the People tab (Settings cleanup step 1, 2026-12-30).
  *   - Apps, Screen saver, Spotify, Weather: their own tabs (apps-tab.tsx,
  *     screen-saver-tab.tsx, spotify-tab.tsx, weather-tab.tsx).
  *
@@ -49,8 +51,6 @@ type Tab = "people" | "household" | "apps" | "screen" | "spotify" | "weather";
 type Place = { tab: Tab; view: ScreenSaverView; selected: string | null; page: number };
 let placeAfterSave: Place | null = null;
 const PER_PAGE = 7;
-/** Rows of people in the Household tab's narrow column (the mock shows four). */
-const COLUMN_ROWS = 4;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** A time field a little smaller than other fields, so two fit side by side. */
 const timePickClass = "px-3! text-[1.25rem]!";
@@ -84,7 +84,6 @@ export function SettingsEditor({
   const [view, setView] = useState<ScreenSaverView>(kept?.view ?? "when");
   const [selected, setSelected] = useState<string | null>(kept && initial.members.some((m) => m.id === kept.selected) ? kept.selected : (initial.members[0]?.id ?? null));
   const [page, setPage] = useState(kept?.page ?? 0);
-  const [columnPage, setColumnPage] = useState(0);
   const [listRef, perPage] = useFitRows<HTMLUListElement>(PER_PAGE);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,7 +138,6 @@ export function SettingsEditor({
     set({ members: [...draft.members, { id, name: "", role: "child", colour, icon: null, birthYear: null, hasPin: false, pin: "", pinAgain: "", removed: false }] });
     setSelected(id);
     setPage(Math.floor(draft.members.length / perPage));
-    setColumnPage(Math.floor(draft.members.length / COLUMN_ROWS));
   };
 
   const member = draft.members.find((m) => m.id === selected);
@@ -152,11 +150,11 @@ export function SettingsEditor({
     } else setMember(member.id, c);
   };
 
-  const removeButton = (short: boolean) =>
+  const removeButton =
     member ? (
       member.removed ? (
         <button type="button" onClick={() => changeMember({ removed: false })} className={secondaryActionClass}>
-          Keep {short ? "them" : member.name || "them"}
+          Keep {member.name || "them"}
         </button>
       ) : (
         <button
@@ -165,7 +163,7 @@ export function SettingsEditor({
           aria-label={`Remove ${member.name || "this person"}`}
           className="inline-flex min-h-[var(--touch-target)] shrink-0 items-center justify-center rounded-[var(--radius)] border-2 border-danger px-5 text-lg font-bold whitespace-nowrap text-danger"
         >
-          {short ? "Remove" : `Remove ${member.name || "this person"}`}
+          Remove {member.name || "this person"}
         </button>
       )
     ) : null;
@@ -217,7 +215,7 @@ export function SettingsEditor({
             {member ? (
               <div className="flex min-h-0 max-w-[48rem] flex-1 flex-col">
                 <PersonFields key={member.id} member={member} onChange={changeMember} />
-                <div className="mt-auto flex justify-end pt-4">{removeButton(false)}</div>
+                <div className="mt-auto flex justify-end pt-4">{removeButton}</div>
               </div>
             ) : (
               <EmptyState emoji="👋" />
@@ -225,54 +223,26 @@ export function SettingsEditor({
           </SettingsCard>
         </div>
       ) : (
-        <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[26rem_minmax(0,1fr)]">
-          <PeopleList
-            members={draft.members}
-            selected={selected}
-            onSelect={setSelected}
-            page={columnPage}
-            perPage={COLUMN_ROWS}
-            onPage={setColumnPage}
-            footer={
-              <>
-                {member ? <PersonFields key={member.id} member={member} onChange={changeMember} /> : null}
-                <div className="mt-auto flex gap-[0.6rem] pt-3 [&>*]:flex-1">
-                  {addButton}
-                  {removeButton(true)}
-                </div>
-              </>
-            }
-          />
-
-          <div className="flex min-h-0 flex-col gap-4">
-            <div className="grid gap-4 lg:grid-cols-2">
-              <SettingsCard title="Household">
-                <div className="grid grid-cols-[minmax(0,1fr)_6rem_14.5rem] gap-x-4">
-                  <Field label="Name">
-                    <input value={draft.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} aria-label="Household name" className={editorInputClass} />
-                  </Field>
-                  <Field label="Currency">
-                    <input value={draft.currency} onChange={(e) => set({ currency: e.target.value.toUpperCase() })} maxLength={3} aria-label="Currency" className={`${editorInputClass} uppercase`} />
-                  </Field>
-                  <Field label="Time zone">
-                    <input value={draft.timeZone} onChange={(e) => set({ timeZone: e.target.value })} aria-label="Time zone" className={editorInputClass} />
-                  </Field>
-                </div>
-                <div className="mt-[0.6rem] grid grid-cols-2 gap-x-4">
-                  <Field label="Units">
-                    <Toggle label="Units" value={draft.units} onChange={(units) => set({ units })} options={[{ value: "metric", label: "Metric" }, { value: "imperial", label: "Imperial" }]} />
-                  </Field>
-                  <Field label="Temperature">
-                    <Toggle label="Temperature" value={draft.temperatureUnit} onChange={(temperatureUnit) => set({ temperatureUnit })} options={[{ value: "celsius", label: "Celsius" }, { value: "fahrenheit", label: "Fahrenheit" }]} />
-                  </Field>
-                </div>
-                <Field label="Kitchen measures" className="mt-[0.6rem]">
-                  <Toggle label="Kitchen measures" value={draft.measures} onChange={(measures) => set({ measures })} options={[{ value: "canadian", label: "Canadian (1 cup = 250 ml)" }, { value: "us", label: "US (1 cup = 237 ml)" }]} />
-                </Field>
-                <div className="mt-auto flex gap-2 pt-[0.8rem]">
+        /* People are edited on the People tab only (Settings cleanup step 1, 2026-12-30). */
+        <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.85fr)_minmax(0,1.3fr)]">
+            <SettingsCard title="Household">
+              <Field label="Name">
+                <input value={draft.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} aria-label="Household name" className={editorInputClass} />
+              </Field>
+              <div className="mt-[0.6rem]">
+                <Choice label="Time zone" value={draft.timeZone} onChange={(timeZone) => set({ timeZone })} options={withCurrent(TIME_ZONES, draft.timeZone)} />
+              </div>
+              <div className="mt-[0.6rem]">
+                <Choice label="Currency" value={draft.currency} onChange={(currency) => set({ currency })} options={withCurrent(CURRENCIES, draft.currency)} />
+              </div>
+              {/* Rarely needed, so small and out of the way at the bottom. */}
+              <div className="mt-auto flex flex-col gap-[0.35rem] pt-[0.8rem]">
+                <span className={fieldLabelClass}>Account</span>
+                <div className="flex gap-2">
                   <SoftLink href="/households">
                     <HouseLine size="1.5rem" aria-hidden />
-                    Switch or add household
+                    Switch household
                   </SoftLink>
                   <form action={signOut}>
                     <button className={secondaryActionClass}>
@@ -281,88 +251,100 @@ export function SettingsEditor({
                     </button>
                   </form>
                 </div>
-              </SettingsCard>
+              </div>
+            </SettingsCard>
 
-              <SettingsCard title="Calendar">
-                <div className="grid grid-cols-2 gap-x-4">
-                  <Field label="Week starts on">
-                    <Toggle label="Week starts on" value={String(draft.weekStartsOn)} onChange={(v) => set({ weekStartsOn: v === "1" ? 1 : 0 })} options={[{ value: "0", label: "Sunday" }, { value: "1", label: "Monday" }]} />
-                  </Field>
-                  <Field label="Month shows">
-                    <Toggle label="Month shows" value={draft.monthStyle} onChange={(monthStyle) => set({ monthStyle })} options={[{ value: "rolling", label: "Next 5 weeks" }, { value: "calendar", label: "The month" }]} />
-                  </Field>
-                </div>
-                <Field label="Habits show as" className="mt-[0.6rem]">
-                  <Toggle label="Habits show as" value={draft.habitsView} onChange={(habitsView) => set({ habitsView })} options={[{ value: "lines", label: "Lines" }, { value: "rings", label: "Rings" }]} />
+            <SettingsCard title="Measures">
+              <Field label="Units">
+                <Toggle label="Units" value={draft.units} onChange={(units) => set({ units })} options={[{ value: "metric", label: "Metric" }, { value: "imperial", label: "Imperial" }]} />
+              </Field>
+              <Field label="Temperature" className="mt-[0.6rem]">
+                <Toggle label="Temperature" value={draft.temperatureUnit} onChange={(temperatureUnit) => set({ temperatureUnit })} options={[{ value: "celsius", label: "Celsius" }, { value: "fahrenheit", label: "Fahrenheit" }]} />
+              </Field>
+              <Field label="A cup in recipes" className="mt-[0.6rem]">
+                <Toggle label="Kitchen measures" value={draft.measures} onChange={(measures) => set({ measures })} options={[{ value: "canadian", label: "Canada · 250 ml" }, { value: "us", label: "US · 237 ml" }]} />
+              </Field>
+            </SettingsCard>
+
+            <SettingsCard title="Calendar">
+              <div className="grid grid-cols-2 gap-x-4">
+                <Field label="Week starts on">
+                  <Toggle label="Week starts on" value={String(draft.weekStartsOn)} onChange={(v) => set({ weekStartsOn: v === "1" ? 1 : 0 })} options={[{ value: "0", label: "Sunday" }, { value: "1", label: "Monday" }]} />
                 </Field>
-                <div className="mt-[0.6rem] grid grid-cols-[minmax(0,1fr)_10rem] gap-x-4">
-                  <Field label="Planner on">
-                    <Toggle label="Planner on" value={String(draft.reviewWeekday)} onChange={(v) => set({ reviewWeekday: Number(v) })} options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))} />
-                  </Field>
-                  <Field label="At">
-                    <TimeField value={draft.reviewTime} onChange={(t) => set({ reviewTime: t })} step={5} aria-label="Planner time" className={timePickClass} />
-                  </Field>
-                </div>
-                <Field label="Write to-dos, meals and notes in" className="mt-[0.6rem]">
-                  <Toggle
-                    label="Write to-dos, meals and notes in"
-                    value={draft.handwriting ? "hand" : "plain"}
-                    onChange={(v) => set({ handwriting: v === "hand" })}
-                    options={[{ value: "hand", label: <span className="font-hand text-[1.35rem]">Handwriting</span> }, { value: "plain", label: "Plain letters" }]}
-                  />
+                <Field label="Month shows">
+                  <Toggle label="Month shows" value={draft.monthStyle} onChange={(monthStyle) => set({ monthStyle })} options={[{ value: "rolling", label: "Next 5 weeks" }, { value: "calendar", label: "The month" }]} />
                 </Field>
-              </SettingsCard>
-            </div>
+              </div>
+              <Field label="Habits show as" className="mt-[0.6rem]">
+                <Toggle label="Habits show as" value={draft.habitsView} onChange={(habitsView) => set({ habitsView })} options={[{ value: "lines", label: "Lines" }, { value: "rings", label: "Rings" }]} />
+              </Field>
+              <div className="mt-[0.6rem] grid grid-cols-[minmax(0,1fr)_10rem] gap-x-4">
+                <Field label="Planner on">
+                  <Toggle label="Planner on" value={String(draft.reviewWeekday)} onChange={(v) => set({ reviewWeekday: Number(v) })} options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))} />
+                </Field>
+                <Field label="At">
+                  <TimeField value={draft.reviewTime} onChange={(t) => set({ reviewTime: t })} step={5} aria-label="Planner time" className={timePickClass} />
+                </Field>
+              </div>
+              <Field label="Write to-dos, meals and notes in" className="mt-[0.6rem]">
+                <Toggle
+                  label="Write to-dos, meals and notes in"
+                  value={draft.handwriting ? "hand" : "plain"}
+                  onChange={(v) => set({ handwriting: v === "hand" })}
+                  options={[{ value: "hand", label: <span className="font-hand text-[1.35rem]">Handwriting</span> }, { value: "plain", label: "Plain letters" }]}
+                />
+              </Field>
+            </SettingsCard>
+          </div>
 
-            <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-2">
-              <SettingsCard title="Today panel">
-                <div className="flex flex-wrap gap-[0.45rem]">
-                  {boxes.map((b) => {
-                    const on = draft.panelBoxes.includes(b.id);
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => set({ panelBoxes: on ? draft.panelBoxes.filter((x) => x !== b.id) : boxes.map((x) => x.id).filter((x) => x === b.id || draft.panelBoxes.includes(x)) })}
-                        className={chipClass(on)}
-                      >
-                        {b.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </SettingsCard>
+          <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-2">
+            <SettingsCard title="Today panel">
+              <div className="flex flex-wrap gap-[0.45rem]">
+                {boxes.map((b) => {
+                  const on = draft.panelBoxes.includes(b.id);
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => set({ panelBoxes: on ? draft.panelBoxes.filter((x) => x !== b.id) : boxes.map((x) => x.id).filter((x) => x === b.id || draft.panelBoxes.includes(x)) })}
+                      className={chipClass(on)}
+                    >
+                      {b.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </SettingsCard>
 
-              <SettingsCard title="Sounds and themes">
-                <div className="grid grid-cols-2 gap-x-4">
-                  <Field label="Sound">
-                    <Toggle label="Sound" value={draft.sounds.muted ? "mute" : "on"} onChange={(v) => setSounds({ muted: v === "mute" })} options={[{ value: "mute", label: "Mute" }, { value: "on", label: "On" }]} />
-                  </Field>
-                  <Field label="Holiday themes">
-                    <Toggle label="Holiday themes" value={draft.holidayThemes ? "on" : "off"} onChange={(v) => set({ holidayThemes: v === "on" })} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
-                  </Field>
-                </div>
-                <div className="mt-[0.6rem] grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-x-4">
-                  <Field label="Quiet hours">
-                    <div className="flex items-center gap-2">
-                      <TimeField value={draft.sounds.quietFrom} onChange={(t) => setSounds({ quietFrom: t })} step={5} aria-label="Quiet hours start" className={timePickClass} />
-                      <span aria-hidden className="text-[1.25rem] font-bold text-ink-muted">–</span>
-                      <TimeField value={draft.sounds.quietTo} onChange={(t) => setSounds({ quietTo: t })} step={5} aria-label="Quiet hours end" className={timePickClass} />
-                    </div>
-                  </Field>
-                  <Field label="Output device">
-                    {/* The screen's own speaker is the only place sounds can go for now. */}
-                    <div className={`${editorInputClass} flex items-center truncate !text-[1.25rem]`}>Screen speaker</div>
-                  </Field>
-                </div>
-                <div className="mt-auto flex items-center gap-4 pt-[0.6rem]">
-                  {/* Holidays and event templates live here, not on the calendar (Connor, 2026-11-16). */}
-                  <SoftLink href="/holidays">Holidays and birthdays</SoftLink>
-                  <SoftLink href="/templates">Event templates</SoftLink>
-                </div>
-              </SettingsCard>
-            </div>
+            <SettingsCard title="Sounds and themes">
+              <div className="grid grid-cols-2 gap-x-4">
+                <Field label="Sound">
+                  <Toggle label="Sound" value={draft.sounds.muted ? "mute" : "on"} onChange={(v) => setSounds({ muted: v === "mute" })} options={[{ value: "mute", label: "Mute" }, { value: "on", label: "On" }]} />
+                </Field>
+                <Field label="Holiday themes">
+                  <Toggle label="Holiday themes" value={draft.holidayThemes ? "on" : "off"} onChange={(v) => set({ holidayThemes: v === "on" })} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
+                </Field>
+              </div>
+              <div className="mt-[0.6rem] grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-x-4">
+                <Field label="Quiet hours">
+                  <div className="flex items-center gap-2">
+                    <TimeField value={draft.sounds.quietFrom} onChange={(t) => setSounds({ quietFrom: t })} step={5} aria-label="Quiet hours start" className={timePickClass} />
+                    <span aria-hidden className="text-[1.25rem] font-bold text-ink-muted">–</span>
+                    <TimeField value={draft.sounds.quietTo} onChange={(t) => setSounds({ quietTo: t })} step={5} aria-label="Quiet hours end" className={timePickClass} />
+                  </div>
+                </Field>
+                <Field label="Output device">
+                  {/* The screen's own speaker is the only place sounds can go for now. */}
+                  <div className={`${editorInputClass} flex items-center truncate !text-[1.25rem]`}>Screen speaker</div>
+                </Field>
+              </div>
+              <div className="mt-auto flex items-center gap-4 pt-[0.6rem]">
+                {/* Holidays and event templates live here, not on the calendar (Connor, 2026-11-16). */}
+                <SoftLink href="/holidays">Holidays and birthdays</SoftLink>
+                <SoftLink href="/templates">Event templates</SoftLink>
+              </div>
+            </SettingsCard>
           </div>
         </div>
       )}
