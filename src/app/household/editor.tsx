@@ -2,10 +2,9 @@
 
 import { Pager } from "@/components/pager";
 import { useEffect, useState, type ReactNode } from "react";
-import { HouseLine, Plus, SignOut } from "@phosphor-icons/react";
-import { ColourDot, EmptyState, ScreenHeader, SoftLink, Toggle, editorInputClass, secondaryActionClass, segItemClass, segTrackClass } from "@/components/ui";
+import { HouseLine, Plus, Ruler, SignOut, UsersThree, UserCircle } from "@phosphor-icons/react";
+import { ColourDot, EmptyState, ScreenHeader, SoftLink, Toggle, editorInputClass, fieldLabelClass, secondaryActionClass, segItemClass, segTrackClass } from "@/components/ui";
 import { EmojiPicker } from "@/components/emoji-picker";
-import { TimeField } from "@/components/touch-pickers";
 import { useFitRows } from "@/components/use-fit-rows";
 import { LeaveDialog, SaveButton, useUnsavedChanges } from "@/components/unsaved-changes";
 import { PERSON_COLOURS, strong } from "@/lib/colours";
@@ -14,47 +13,58 @@ import type { SoundSettings } from "@/lib/sounds";
 import { signOut } from "@/app/login/actions";
 import { useSearchParams } from "next/navigation";
 import { saveHousehold } from "./actions";
-import { AppsTab } from "./apps-tab";
-import { Field, SettingsCard, chipClass } from "./fields";
+import { CalendarTab } from "./calendar-tab";
+import { ConnectedTab, type ConnectedView } from "./connected-tab";
+import { DisplayTab, type DisplayView } from "./display-tab";
+import { Choice, Field, SettingsCard } from "./fields";
+import { CURRENCIES, TIME_ZONES, withCurrent } from "./places";
 import { ScreenSaverTab, type ArtOverview, type ScreenSaverView } from "./screen-saver-tab";
-import { SpotifyTab, type SpotifyInfo } from "./spotify-tab";
-import { WeatherTab, type WeatherInfo } from "./weather-tab";
+import type { SpotifyInfo } from "./spotify-tab";
+import type { WeatherInfo } from "./weather-tab";
 import { setScreenSaverHere, useScreenSaverHere } from "@/components/screen-saver-here";
 import { setSoundsHere, useSoundsHere } from "@/lib/sfx";
 import { useLauncher } from "@/components/launcher-store";
 import type { MemberDraft, SettingsDraft } from "./draft";
 
 /*
- * Settings (Glance, g-final-settings.html). Tabs in the header's tab slot:
- * People | Household | Apps | Screen saver | Spotify | Weather, and one Save at the
- * far right. Nothing scrolls.
+ * Settings (Glance). Tabs in the header's tab slot, each answering one
+ * question (Settings cleanup, 2026-12-30), and one Save at the far right.
+ * Nothing scrolls; tabs with more in them have a row of sub-tabs.
  *
- *   - Household (the mock): the people column on the left (colour dots,
- *     no avatars, and the picked person's editor under the list), then
- *     four cards: Household, Calendar, Today panel, Sounds and themes.
- *   - People: the same people and editor with more room (the list on the
- *     left, the person on the right).
- *   - Apps, Screen saver, Spotify, Weather: their own tabs (apps-tab.tsx,
- *     screen-saver-tab.tsx, spotify-tab.tsx, weather-tab.tsx).
+ *   - People: the only place people are edited (the list on the left,
+ *     the picked person on the right).
+ *   - Household: name, time zone and currency (chips, no typing), a small
+ *     Account row, and Measures.
+ *   - Calendar: how the calendar looks, the holiday look, and the Today
+ *     panel's boxes in order (calendar-tab.tsx).
+ *   - Display: the kitchen screen's brightness, sound and tray apps
+ *     (display-tab.tsx).
+ *   - Screen saver: when the art comes on, the Yule log, the art folders.
+ *   - Connected: weather and Spotify (connected-tab.tsx).
  *
- * Every change waits for Save; leaving with changes asks first.
+ * On the kitchen screen, Settings asks for a parent's PIN first
+ * (settings-lock.tsx). Every change waits for Save; leaving with changes
+ * asks first.
  */
 
-type Tab = "people" | "household" | "apps" | "screen" | "spotify" | "weather";
+type Tab = "people" | "household" | "calendar" | "display" | "screen" | "connected";
 
 /*
  * Saving starts the editor afresh (its key is the saved data), so it would
  * jump back to the People tab. Where you were is kept here across a save
  * and picked up again straight after.
  */
-type Place = { tab: Tab; view: ScreenSaverView; selected: string | null; page: number };
+type Place = { tab: Tab; view: ScreenSaverView; displayView: DisplayView; connectedView: ConnectedView; selected: string | null; page: number };
 let placeAfterSave: Place | null = null;
 const PER_PAGE = 7;
-/** Rows of people in the Household tab's narrow column (the mock shows four). */
-const COLUMN_ROWS = 4;
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-/** A time field a little smaller than other fields, so two fit side by side. */
-const timePickClass = "px-3! text-[1.25rem]!";
+
+/** Where a ?tab= address opens (the old tab names too: the Spotify sign-in comes back to ?tab=spotify). */
+function tabFor(asked: string | null): { tab: Tab; displayView?: DisplayView; connectedView?: ConnectedView } {
+  if (asked === "apps") return { tab: "display", displayView: "apps" };
+  if (asked === "spotify" || asked === "weather") return { tab: "connected", connectedView: asked };
+  if (asked === "household" || asked === "calendar" || asked === "display" || asked === "screen" || asked === "connected") return { tab: asked };
+  return { tab: "people" };
+}
 
 let counter = 0;
 const newId = () => `new-${Date.now()}-${counter++}`;
@@ -75,17 +85,18 @@ export function SettingsEditor({
   weather: WeatherInfo;
 }) {
   const [draft, setDraft] = useState<SettingsDraft>(initial);
-  // The tray's "Settings › Apps" link opens straight on the Apps tab.
-  const askedTab = useSearchParams().get("tab");
+  // A ?tab= address opens on that tab.
+  const asked = tabFor(useSearchParams().get("tab"));
   const [kept] = useState(() => placeAfterSave);
   useEffect(() => {
     placeAfterSave = null;
   }, []);
-  const [tab, setTab] = useState<Tab>(kept?.tab ?? (askedTab === "apps" || askedTab === "household" || askedTab === "screen" || askedTab === "spotify" || askedTab === "weather" ? askedTab : "people"));
+  const [tab, setTab] = useState<Tab>(kept?.tab ?? asked.tab);
   const [view, setView] = useState<ScreenSaverView>(kept?.view ?? "when");
+  const [displayView, setDisplayView] = useState<DisplayView>(kept?.displayView ?? asked.displayView ?? "brightness");
+  const [connectedView, setConnectedView] = useState<ConnectedView>(kept?.connectedView ?? asked.connectedView ?? "weather");
   const [selected, setSelected] = useState<string | null>(kept && initial.members.some((m) => m.id === kept.selected) ? kept.selected : (initial.members[0]?.id ?? null));
   const [page, setPage] = useState(kept?.page ?? 0);
-  const [columnPage, setColumnPage] = useState(0);
   const [listRef, perPage] = useFitRows<HTMLUListElement>(PER_PAGE);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,7 +142,7 @@ export function SettingsEditor({
     if (soundsHere !== soundsSaved) setSoundsHere(soundsHere ? "on" : "off");
     setSoundsDraft(null);
     // Only when the saved data changed, since only then does the editor start afresh.
-    if (!then && JSON.stringify(draft) !== JSON.stringify(initial)) placeAfterSave = { tab, view, selected, page };
+    if (!then && JSON.stringify(draft) !== JSON.stringify(initial)) placeAfterSave = { tab, view, displayView, connectedView, selected, page };
     guard.saved(then);
   };
   const undo = () => {
@@ -149,7 +160,6 @@ export function SettingsEditor({
     set({ members: [...draft.members, { id, name: "", role: "child", colour, icon: null, birthYear: null, hasPin: false, pin: "", pinAgain: "", removed: false }] });
     setSelected(id);
     setPage(Math.floor(draft.members.length / perPage));
-    setColumnPage(Math.floor(draft.members.length / COLUMN_ROWS));
   };
 
   const member = draft.members.find((m) => m.id === selected);
@@ -162,11 +172,11 @@ export function SettingsEditor({
     } else setMember(member.id, c);
   };
 
-  const removeButton = (short: boolean) =>
+  const removeButton =
     member ? (
       member.removed ? (
         <button type="button" onClick={() => changeMember({ removed: false })} className={secondaryActionClass}>
-          Keep {short ? "them" : member.name || "them"}
+          Keep {member.name || "them"}
         </button>
       ) : (
         <button
@@ -175,7 +185,7 @@ export function SettingsEditor({
           aria-label={`Remove ${member.name || "this person"}`}
           className="inline-flex min-h-[var(--touch-target)] shrink-0 items-center justify-center rounded-[var(--radius)] border-2 border-danger px-5 text-lg font-bold whitespace-nowrap text-danger"
         >
-          {short ? "Remove" : `Remove ${member.name || "this person"}`}
+          Remove {member.name || "this person"}
         </button>
       )
     ) : null;
@@ -190,7 +200,6 @@ export function SettingsEditor({
     <>
       <ScreenHeader
         title="Settings"
-        sub={SETTINGS_TABS.find((t) => t.tab === tab)?.label}
         tabs={
           <nav aria-label="Settings" className={segTrackClass}>
             {SETTINGS_TABS.map((t) => (
@@ -203,14 +212,27 @@ export function SettingsEditor({
         action={<SaveButton dirty={dirty} saving={saving} error={error} onSave={() => save()} onUndo={undo} />}
       />
 
-      {tab === "weather" ? (
-        <WeatherTab value={draft.weather} onChange={(place) => set({ weather: place })} info={weather} />
-      ) : tab === "spotify" ? (
-        <SpotifyTab info={spotify} />
+      {tab === "connected" ? (
+        <ConnectedTab view={connectedView} onView={setConnectedView} weather={draft.weather} onWeather={(place) => set({ weather: place })} weatherInfo={weather} spotify={spotify} />
       ) : tab === "screen" ? (
-        <ScreenSaverTab value={draft.screenSaver} onChange={(screenSaver) => set({ screenSaver })} here={here} onHere={setHereDraft} mealTimes={mealTimes} art={art} view={view} onView={setView} brightness={draft.brightness} onBrightness={(brightness) => set({ brightness })} />
-      ) : tab === "apps" ? (
-        <AppsTab apps={draft.apps} onChange={(apps) => set({ apps })} />
+        <ScreenSaverTab value={draft.screenSaver} onChange={(screenSaver) => set({ screenSaver })} here={here} onHere={setHereDraft} mealTimes={mealTimes} art={art} view={view} onView={setView} />
+      ) : tab === "display" ? (
+        <DisplayTab
+          view={displayView}
+          onView={setDisplayView}
+          brightness={draft.brightness}
+          onBrightness={(brightness) => set({ brightness })}
+          screenSaver={draft.screenSaver}
+          onScreenSaver={(screenSaver) => set({ screenSaver })}
+          sounds={draft.sounds}
+          onSounds={setSounds}
+          soundsHere={soundsHere}
+          onSoundsHere={setSoundsDraft}
+          apps={draft.apps}
+          onApps={(apps) => set({ apps })}
+        />
+      ) : tab === "calendar" ? (
+        <CalendarTab draft={draft} set={set} boxes={boxes} />
       ) : tab === "people" ? (
         <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <PeopleList
@@ -223,11 +245,11 @@ export function SettingsEditor({
             listRef={listRef}
             footer={<div className="mt-3 flex">{addButton}</div>}
           />
-          <SettingsCard title={member ? member.name || "New person" : "Person"}>
+          <SettingsCard title={member ? member.name || "New person" : "Person"} icon={UserCircle} tint={member?.colour ?? "slate"}>
             {member ? (
               <div className="flex min-h-0 max-w-[48rem] flex-1 flex-col">
                 <PersonFields key={member.id} member={member} onChange={changeMember} />
-                <div className="mt-auto flex justify-end pt-4">{removeButton(false)}</div>
+                <div className="mt-auto flex justify-end pt-4">{removeButton}</div>
               </div>
             ) : (
               <EmptyState emoji="👋" />
@@ -235,145 +257,47 @@ export function SettingsEditor({
           </SettingsCard>
         </div>
       ) : (
-        <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[26rem_minmax(0,1fr)]">
-          <PeopleList
-            members={draft.members}
-            selected={selected}
-            onSelect={setSelected}
-            page={columnPage}
-            perPage={COLUMN_ROWS}
-            onPage={setColumnPage}
-            footer={
-              <>
-                {member ? <PersonFields key={member.id} member={member} onChange={changeMember} /> : null}
-                <div className="mt-auto flex gap-[0.6rem] pt-3 [&>*]:flex-1">
-                  {addButton}
-                  {removeButton(true)}
-                </div>
-              </>
-            }
-          />
-
-          <div className="flex min-h-0 flex-col gap-4">
-            <div className="grid gap-4 lg:grid-cols-2">
-              <SettingsCard title="Household">
-                <div className="grid grid-cols-[minmax(0,1fr)_6rem_14.5rem] gap-x-4">
-                  <Field label="Name">
-                    <input value={draft.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} aria-label="Household name" className={editorInputClass} />
-                  </Field>
-                  <Field label="Currency">
-                    <input value={draft.currency} onChange={(e) => set({ currency: e.target.value.toUpperCase() })} maxLength={3} aria-label="Currency" className={`${editorInputClass} uppercase`} />
-                  </Field>
-                  <Field label="Time zone">
-                    <input value={draft.timeZone} onChange={(e) => set({ timeZone: e.target.value })} aria-label="Time zone" className={editorInputClass} />
-                  </Field>
-                </div>
-                <div className="mt-[0.6rem] grid grid-cols-2 gap-x-4">
-                  <Field label="Units">
-                    <Toggle label="Units" value={draft.units} onChange={(units) => set({ units })} options={[{ value: "metric", label: "Metric" }, { value: "imperial", label: "Imperial" }]} />
-                  </Field>
-                  <Field label="Temperature">
-                    <Toggle label="Temperature" value={draft.temperatureUnit} onChange={(temperatureUnit) => set({ temperatureUnit })} options={[{ value: "celsius", label: "Celsius" }, { value: "fahrenheit", label: "Fahrenheit" }]} />
-                  </Field>
-                </div>
-                <Field label="Kitchen measures" className="mt-[0.6rem]">
-                  <Toggle label="Kitchen measures" value={draft.measures} onChange={(measures) => set({ measures })} options={[{ value: "canadian", label: "Canadian (1 cup = 250 ml)" }, { value: "us", label: "US (1 cup = 237 ml)" }]} />
-                </Field>
-                <div className="mt-auto flex gap-2 pt-[0.8rem]">
-                  <SoftLink href="/households">
-                    <HouseLine size="1.5rem" aria-hidden />
-                    Switch or add household
-                  </SoftLink>
-                  <form action={signOut}>
-                    <button className={secondaryActionClass}>
-                      <SignOut size="1.5rem" aria-hidden />
-                      Sign out
-                    </button>
-                  </form>
-                </div>
-              </SettingsCard>
-
-              <SettingsCard title="Calendar">
-                <div className="grid grid-cols-2 gap-x-4">
-                  <Field label="Week starts on">
-                    <Toggle label="Week starts on" value={String(draft.weekStartsOn)} onChange={(v) => set({ weekStartsOn: v === "1" ? 1 : 0 })} options={[{ value: "0", label: "Sunday" }, { value: "1", label: "Monday" }]} />
-                  </Field>
-                  <Field label="Month shows">
-                    <Toggle label="Month shows" value={draft.monthStyle} onChange={(monthStyle) => set({ monthStyle })} options={[{ value: "rolling", label: "Next 5 weeks" }, { value: "calendar", label: "The month" }]} />
-                  </Field>
-                </div>
-                <Field label="Habits show as" className="mt-[0.6rem]">
-                  <Toggle label="Habits show as" value={draft.habitsView} onChange={(habitsView) => set({ habitsView })} options={[{ value: "lines", label: "Lines" }, { value: "rings", label: "Rings" }]} />
-                </Field>
-                <div className="mt-[0.6rem] grid grid-cols-[minmax(0,1fr)_10rem] gap-x-4">
-                  <Field label="Planner on">
-                    <Toggle label="Planner on" value={String(draft.reviewWeekday)} onChange={(v) => set({ reviewWeekday: Number(v) })} options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))} />
-                  </Field>
-                  <Field label="At">
-                    <TimeField value={draft.reviewTime} onChange={(t) => set({ reviewTime: t })} step={5} aria-label="Planner time" className={timePickClass} />
-                  </Field>
-                </div>
-                <Field label="Write to-dos, meals and notes in" className="mt-[0.6rem]">
-                  <Toggle
-                    label="Write to-dos, meals and notes in"
-                    value={draft.handwriting ? "hand" : "plain"}
-                    onChange={(v) => set({ handwriting: v === "hand" })}
-                    options={[{ value: "hand", label: <span className="font-hand text-[1.35rem]">Handwriting</span> }, { value: "plain", label: "Plain letters" }]}
-                  />
-                </Field>
-              </SettingsCard>
+        /* People are edited on the People tab only (Settings cleanup, 2026-12-30). */
+        <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-2">
+          <SettingsCard title="Household" icon={HouseLine} tint="orange">
+            <Field label="Name">
+              <input value={draft.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} aria-label="Household name" className={editorInputClass} />
+            </Field>
+            <div className="mt-[0.8rem]">
+              <Choice label="Time zone" value={draft.timeZone} onChange={(timeZone) => set({ timeZone })} options={withCurrent(TIME_ZONES, draft.timeZone)} />
             </div>
-
-            <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-2">
-              <SettingsCard title="Today panel">
-                <div className="flex flex-wrap gap-[0.45rem]">
-                  {boxes.map((b) => {
-                    const on = draft.panelBoxes.includes(b.id);
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => set({ panelBoxes: on ? draft.panelBoxes.filter((x) => x !== b.id) : boxes.map((x) => x.id).filter((x) => x === b.id || draft.panelBoxes.includes(x)) })}
-                        className={chipClass(on)}
-                      >
-                        {b.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </SettingsCard>
-
-              <SettingsCard title="Sounds and themes">
-                <div className="grid grid-cols-2 gap-x-4">
-                  {/* About this one screen (kept in this browser): on for the kitchen screen, off elsewhere. */}
-                  <Field label="Sounds on this screen">
-                    <Toggle label="Sounds on this screen" value={soundsHere ? "on" : "off"} onChange={(v) => setSoundsDraft(v === "on")} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
-                  </Field>
-                  <Field label="Holiday themes">
-                    <Toggle label="Holiday themes" value={draft.holidayThemes ? "on" : "off"} onChange={(v) => set({ holidayThemes: v === "on" })} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
-                  </Field>
-                </div>
-                <div className="mt-[0.6rem] grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-x-4">
-                  <Field label="Quiet hours">
-                    <div className="flex items-center gap-2">
-                      <TimeField value={draft.sounds.quietFrom} onChange={(t) => setSounds({ quietFrom: t })} step={5} aria-label="Quiet hours start" className={timePickClass} />
-                      <span aria-hidden className="text-[1.25rem] font-bold text-ink-muted">–</span>
-                      <TimeField value={draft.sounds.quietTo} onChange={(t) => setSounds({ quietTo: t })} step={5} aria-label="Quiet hours end" className={timePickClass} />
-                    </div>
-                  </Field>
-                  <Field label="Volume">
-                    <Toggle label="Volume" value={draft.sounds.volume} onChange={(volume) => setSounds({ volume })} options={[{ value: "soft", label: "Soft" }, { value: "medium", label: "Mid" }, { value: "loud", label: "Loud" }]} />
-                  </Field>
-                </div>
-                <div className="mt-auto flex items-center gap-4 pt-[0.6rem]">
-                  {/* Holidays and event templates live here, not on the calendar (Connor, 2026-11-16). */}
-                  <SoftLink href="/holidays">Holidays and birthdays</SoftLink>
-                  <SoftLink href="/templates">Event templates</SoftLink>
-                </div>
-              </SettingsCard>
+            <div className="mt-[0.8rem]">
+              <Choice label="Currency" value={draft.currency} onChange={(currency) => set({ currency })} options={withCurrent(CURRENCIES, draft.currency)} />
             </div>
-          </div>
+            {/* Rarely needed, so small and out of the way at the bottom. */}
+            <div className="mt-auto flex flex-col gap-[0.35rem] border-t border-frame pt-[0.8rem]">
+              <span className={fieldLabelClass}>Account</span>
+              <div className="flex gap-2">
+                <SoftLink href="/households">
+                  <HouseLine size="1.5rem" aria-hidden />
+                  Switch household
+                </SoftLink>
+                <form action={signOut}>
+                  <button className={secondaryActionClass}>
+                    <SignOut size="1.5rem" aria-hidden />
+                    Sign out
+                  </button>
+                </form>
+              </div>
+            </div>
+          </SettingsCard>
+
+          <SettingsCard title="Measures" icon={Ruler} tint="green">
+            <Field label="Units">
+              <Toggle label="Units" value={draft.units} onChange={(units) => set({ units })} options={[{ value: "metric", label: "Metric" }, { value: "imperial", label: "Imperial" }]} />
+            </Field>
+            <Field label="Temperature" className="mt-[0.8rem]">
+              <Toggle label="Temperature" value={draft.temperatureUnit} onChange={(temperatureUnit) => set({ temperatureUnit })} options={[{ value: "celsius", label: "Celsius" }, { value: "fahrenheit", label: "Fahrenheit" }]} />
+            </Field>
+            <Field label="A cup in recipes" className="mt-[0.8rem]">
+              <Toggle label="A cup in recipes" value={draft.measures} onChange={(measures) => set({ measures })} options={[{ value: "canadian", label: "Canada · 250 ml" }, { value: "us", label: "US · 237 ml" }]} />
+            </Field>
+          </SettingsCard>
         </div>
       )}
 
@@ -406,7 +330,7 @@ function PeopleList({
   const p = Math.min(page, pages - 1);
   const shown = members.slice(p * perPage, (p + 1) * perPage);
   return (
-    <SettingsCard title="People" aside={<Pager page={p} pages={pages} onPage={onPage} />}>
+    <SettingsCard title="People" icon={UsersThree} tint="blue" aside={<Pager page={p} pages={pages} onPage={onPage} />}>
       <ul ref={listRef} className={`flex flex-col overflow-hidden ${listRef ? "min-h-0 flex-1" : ""}`}>
         {shown.map((m) => (
           <li key={m.id}>
@@ -503,12 +427,12 @@ function PersonFields({ member, onChange }: { member: MemberDraft; onChange: (c:
   );
 }
 
-/** The Settings tabs, in order (Spotify and Weather are live, so they stay beside the four in the mock). */
+/** The Settings tabs, in order (Settings cleanup, 2026-12-30). */
 const SETTINGS_TABS = [
   { tab: "people", label: "People" },
   { tab: "household", label: "Household" },
-  { tab: "apps", label: "Apps" },
+  { tab: "calendar", label: "Calendar" },
+  { tab: "display", label: "Display" },
   { tab: "screen", label: "Screen saver" },
-  { tab: "spotify", label: "Spotify" },
-  { tab: "weather", label: "Weather" },
+  { tab: "connected", label: "Connected" },
 ] as const;

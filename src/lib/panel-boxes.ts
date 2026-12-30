@@ -3,7 +3,7 @@
  * (Connor, 2026-11-10): the daily list, Up next, any list (To-do,
  * Groceries…), today's routines, habits to tick or count, health logging
  * (2026-11-12) and the chore bucket. Each household picks
- * which ones show in Settings; they always come in the same order.
+ * which ones show in Settings, and in what order (Connor, 2026-12-30).
  */
 
 export type PanelBox = { id: string; name: string };
@@ -38,15 +38,19 @@ export function allBoxes(lists: ListLike[]): PanelBox[] {
 }
 
 /**
- * The boxes a screen shows. `chosen` is the household's pick (null: not
- * picked yet, so everything but the Chores list, which the chore bucket
- * covers). The Agenda has no Up next (its timeline already shows today).
+ * The boxes a screen shows. `chosen` is the household's pick, in its order
+ * (null: not picked yet, so everything but the Chores list, which the
+ * chore bucket covers, in the usual order). Boxes for lists that are gone
+ * drop out. The Agenda has no Up next (its timeline already shows today).
  * There's always at least the daily list.
  */
 export function panelBoxes(chosen: readonly string[] | null, lists: ListLike[], agenda: boolean): PanelBox[] {
   const choresList = lists.find((l) => l.is_chores)?.id;
-  const wanted = chosen ? new Set(chosen) : null;
-  const boxes = allBoxes(lists).filter((b) => (wanted ? wanted.has(b.id) : b.id !== choresList) && !(agenda && b.id === "upnext"));
+  const all = allBoxes(lists);
+  const picked = chosen
+    ? [...new Set(chosen)].map((id) => all.find((b) => b.id === id)).filter((b): b is PanelBox => b !== undefined)
+    : all.filter((b) => b.id !== choresList);
+  const boxes = picked.filter((b) => !(agenda && b.id === "upnext"));
   return boxes.length ? boxes : [{ id: "today", name: FIXED_BOXES.today }];
 }
 

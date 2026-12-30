@@ -9,7 +9,7 @@ import { YULE_BACK_CHOICES, YULE_FIRES, YULE_VOLUMES, youTubeId, yuleThumbnail, 
 import { BACK_AFTER_CHOICES, IDLE_CHOICES, MAX_SET_TIMES, dinnerBlocks, type MatColour, type ScreenSaverSettings, type SetTime } from "@/lib/screen-saver";
 import { LEVEL_CHOICES, type BrightnessSettings, type Warmth } from "@/lib/brightness";
 import { useLauncher } from "@/components/launcher-store";
-import { Choice } from "./fields";
+import { Choice, SubTabs } from "./fields";
 import { TimeField } from "@/components/touch-pickers";
 
 /*
@@ -19,7 +19,8 @@ import { TimeField } from "@/components/touch-pickers";
  * folders are found by their names.
  *
  * "Brightness" (2026-11-16) sets the kitchen screen's day and evening
- * levels (src/lib/brightness.ts), next to the overnight "Screen off".
+ * levels (src/lib/brightness.ts), next to the overnight "Screen off". It
+ * is drawn here but shown under Settings › Display (2026-12-30).
  */
 
 export type ArtFolderInfo = { name: string; count: number; use: string; matched: boolean };
@@ -46,7 +47,7 @@ function Toggle({ on, onClick, children, label }: { on: boolean; onClick: () => 
 
 const minutesLabel = (m: number) => (m === 0 ? "Never" : m === 60 ? "1 hour" : `${m} min`);
 
-export type ScreenSaverView = "when" | "brightness" | "yule" | "folders";
+export type ScreenSaverView = "when" | "yule" | "folders";
 
 export function ScreenSaverTab({
   value,
@@ -57,13 +58,9 @@ export function ScreenSaverTab({
   art,
   view,
   onView: setView,
-  brightness,
-  onBrightness,
 }: {
   value: ScreenSaverSettings;
   onChange: (v: ScreenSaverSettings) => void;
-  brightness: BrightnessSettings;
-  onBrightness: (v: BrightnessSettings) => void;
   here: boolean;
   onHere: (on: boolean) => void;
   mealTimes: { id: string; name: string }[];
@@ -82,48 +79,37 @@ export function ScreenSaverTab({
 
   return (
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
-      <div className="flex shrink-0 items-center gap-3">
-        <nav aria-label="Screen saver" className="flex gap-1 rounded-2xl bg-panel p-1.25">
-          {(
-            [
-              { id: "when", label: "When", icon: Clock },
-              { id: "brightness", label: "Brightness", icon: Sun },
-              { id: "yule", label: "Yule log", icon: Fire },
-              { id: "folders", label: "Art folders", icon: FolderSimple },
-            ] as const
-          ).map((t) => (
+      <SubTabs
+        label="Screen saver"
+        tabs={[
+          { id: "when", label: "When", icon: Clock },
+          { id: "yule", label: "Yule log", icon: Fire },
+          { id: "folders", label: "Art folders", icon: FolderSimple },
+        ]}
+        value={view}
+        onChange={setView}
+        aside={
+          view === "yule" ? (
             <button
-              key={t.id}
               type="button"
-              onClick={() => setView(t.id)}
-              aria-pressed={view === t.id}
-              className={`flex min-h-[var(--touch-target)] items-center gap-2 rounded-xl px-5 text-lg font-bold ${view === t.id ? "bg-board text-ink shadow-[0_1px_3px_rgba(30,35,45,0.12)]" : "text-ink-muted"}`}
+              onClick={() => window.dispatchEvent(new CustomEvent(YULE_PREVIEW_EVENT, { detail: { video: value.yule.video, volume: value.yule.volume } }))}
+              className="ml-auto flex min-h-[var(--touch-target)] items-center gap-2 rounded-2xl bg-rail px-5 text-lg font-bold text-ink hover:bg-panel"
             >
-              <t.icon size="1.375rem" aria-hidden />
-              {t.label}
+              <Fire size="1.25rem" weight="fill" aria-hidden />
+              Light it now
             </button>
-          ))}
-        </nav>
-        {view === "yule" ? (
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent(YULE_PREVIEW_EVENT, { detail: { video: value.yule.video, volume: value.yule.volume } }))}
-            className="ml-auto flex min-h-[var(--touch-target)] items-center gap-2 rounded-2xl bg-rail px-5 text-lg font-bold text-ink hover:bg-panel"
-          >
-            <Fire size="1.25rem" weight="fill" aria-hidden />
-            Light it now
-          </button>
-        ) : (
-        <button
-          type="button"
-          onClick={() => (paintings > 0 ? window.dispatchEvent(new Event(PREVIEW_EVENT)) : setView("folders"))}
-          className="ml-auto flex min-h-[var(--touch-target)] items-center gap-2 rounded-2xl bg-rail px-5 text-lg font-bold text-ink hover:bg-panel"
-        >
-          <Play size="1.25rem" weight="fill" aria-hidden />
-          {paintings > 0 ? "Try it" : "No paintings found"}
-        </button>
-        )}
-      </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => (paintings > 0 ? window.dispatchEvent(new Event(PREVIEW_EVENT)) : setView("folders"))}
+              className="ml-auto flex min-h-[var(--touch-target)] items-center gap-2 rounded-2xl bg-rail px-5 text-lg font-bold text-ink hover:bg-panel"
+            >
+              <Play size="1.25rem" weight="fill" aria-hidden />
+              {paintings > 0 ? "Try it" : "No paintings found"}
+            </button>
+          )
+        }
+      />
 
       {view === "when" ? (
         <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-3">
@@ -132,7 +118,7 @@ export function ScreenSaverTab({
               <Choice label="Screen saver here" value={here ? "on" : "off"} onChange={(v) => onHere(v === "on")} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
               <Choice label="After no touch for" value={value.idleMinutes} onChange={(idleMinutes) => set({ idleMinutes })} options={IDLE_CHOICES.map((m) => ({ value: m, label: minutesLabel(m) }))} />
               <Choice label="Back after a tap, in meals and set times" value={value.backAfterMinutes} onChange={(backAfterMinutes) => set({ backAfterMinutes })} options={BACK_AFTER_CHOICES.map((m) => ({ value: m, label: `${m} min` }))} />
-              <Overnight value={value} set={set} />
+              {/* Overnight (art or screen off) is under Display › Brightness › Night (Settings cleanup, 2026-12-30). */}
             </div>
           </Card>
 
@@ -248,8 +234,6 @@ export function ScreenSaverTab({
         </div>
       ) : view === "yule" ? (
         <YuleView value={value.yule} onChange={(yule) => set({ yule })} here={here} />
-      ) : view === "brightness" ? (
-        <BrightnessView value={brightness} onChange={onBrightness} saver={value} setSaver={set} />
       ) : (
         <Card
           title={art.root ?? "Art folders"}
@@ -295,7 +279,7 @@ export function ScreenSaverTab({
   );
 }
 
-/** Overnight: as usual, art, or the screen off, and from when to when. Shared by "When" and "Brightness". */
+/** Overnight: as usual, art, or the screen off, and from when to when (Display › Brightness › Night). */
 function Overnight({ value, set }: { value: ScreenSaverSettings; set: (c: Partial<ScreenSaverSettings>) => void }) {
   return (
     <div className="flex flex-col gap-2">
@@ -325,7 +309,7 @@ function Overnight({ value, set }: { value: ScreenSaverSettings; set: (c: Partia
  * and the overnight screen off beside them, so the whole day is on one
  * screen. Levels are big chips rather than a slider: they're set once.
  */
-function BrightnessView({
+export function BrightnessView({
   value,
   onChange,
   saver,

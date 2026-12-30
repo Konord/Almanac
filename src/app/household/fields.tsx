@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { fieldLabelClass } from "@/components/ui";
+import type { Icon } from "@phosphor-icons/react";
+import { Card, fieldLabelClass } from "@/components/ui";
 
 /*
  * Small building blocks for the Settings tabs, in the Glance look
@@ -9,16 +10,38 @@ import { fieldLabelClass } from "@/components/ui";
  * label above each field, and chips for a choice of many.
  */
 
-/** A Settings card: white, rounded, a 1.75rem printed title (the mock's `.card` + `.h2`). */
-export function SettingsCard({ title, aside, children, className = "" }: { title: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
+/**
+ * A Settings card: the same icon card as the rest of the app (Card), so
+ * every Settings tab looks alike (Settings cleanup, 2026-12-30).
+ */
+export function SettingsCard({ title, icon, tint, aside, children, className = "" }: { title: ReactNode; icon?: Icon; tint?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`flex min-w-0 flex-col rounded-[var(--radius-card)] bg-board px-[1.4rem] py-5 shadow-raised lg:min-h-0 ${className}`}>
-      <div className="mb-[0.35rem] flex min-h-[2.2rem] items-center gap-3">
-        <h2 className="min-w-0 flex-1 truncate text-[1.75rem] leading-tight font-bold text-ink">{title}</h2>
-        {aside}
-      </div>
+    <Card title={title} icon={icon} tint={tint} aside={aside} className={className}>
       {children}
-    </section>
+    </Card>
+  );
+}
+
+/** The small row of sub-tabs inside a Settings tab (Screen saver, Display, Connected), with room for one button at the right. */
+export function SubTabs<T extends string>({ label, tabs, value, onChange, aside }: { label: string; tabs: readonly { id: T; label: string; icon: Icon }[]; value: T; onChange: (v: T) => void; aside?: ReactNode }) {
+  return (
+    <div className="flex shrink-0 items-center gap-3">
+      <nav aria-label={label} className="flex gap-1 rounded-2xl bg-panel p-1.25">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => onChange(t.id)}
+            aria-pressed={value === t.id}
+            className={`flex min-h-[var(--touch-target)] items-center gap-2 rounded-xl px-5 text-lg font-bold ${value === t.id ? "bg-board text-ink shadow-[0_1px_3px_rgba(30,35,45,0.12)]" : "text-ink-muted"}`}
+          >
+            <t.icon size="1.375rem" aria-hidden />
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      {aside}
+    </div>
   );
 }
 
