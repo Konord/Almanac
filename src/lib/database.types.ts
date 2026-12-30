@@ -1439,7 +1439,7 @@ isOneToOne: false
                   }
                   ComputedFields: never
                   Insert: {
-                    "check_date": string,"done_at"?: string,"household_id": string,"id"?: string,"member_id": string | null,"step_id": string
+                    "check_date": string,"done_at"?: string,"household_id": string,"id"?: string,"member_id"?: string | null,"step_id": string
                   }
                   Update: {
                     "check_date"?: string,"done_at"?: string,"household_id"?: string,"id"?: string,"member_id"?: string | null,"step_id"?: string
@@ -1529,10 +1529,10 @@ isOneToOne: false
                   }
                   ComputedFields: never
                   Insert: {
-                    "audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id": string,"id"?: string,"is_template"?: boolean,"kind"?: string,"name": string,"premade"?: boolean,"sort_order"?: number,"together"?: boolean,"updated_at"?: string,"usual_minutes"?: number,"usual_start"?: string | null,"visibility"?: string
+                    "audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id": string,"id"?: string,"is_template"?: boolean,"kind"?: string,"name": string,"premade"?: boolean,"sort_order"?: number,"together"?: boolean,"updated_at"?: string,"usual_minutes"?: number,"usual_start": string,"visibility"?: string
                   }
                   Update: {
-                    "audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id"?: string,"id"?: string,"is_template"?: boolean,"kind"?: string,"name"?: string,"premade"?: boolean,"sort_order"?: number,"together"?: boolean,"updated_at"?: string,"usual_minutes"?: number,"usual_start"?: string | null,"visibility"?: string
+                    "audience"?: string,"created_at"?: string,"habit_since"?: string | null,"household_id"?: string,"id"?: string,"is_template"?: boolean,"kind"?: string,"name"?: string,"premade"?: boolean,"sort_order"?: number,"together"?: boolean,"updated_at"?: string,"usual_minutes"?: number,"usual_start"?: string,"visibility"?: string
                   }
                   Relationships: [
                     {
@@ -1599,13 +1599,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "households"
       referencedColumns: ["id"]
-    },
-                    {
+    },{
       foreignKeyName: "sick_days_member_id_household_id_fkey"
-      columns: ["member_id", "household_id"]
+      columns: ["member_id","household_id"]
 isOneToOne: false
       referencedRelation: "members"
-      referencedColumns: ["id", "household_id"]
+      referencedColumns: ["id","household_id"]
     }
                   ]
                 },"spotify_connections": {
@@ -1814,6 +1813,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"wallpapers": {
+                  Row: {
+                    "channel_id": string | null,"created_at": string,"household_id": string,"icon": string | null,"id": string,"live": boolean,"name": string,"sort_order": number,"updated_at": string,"video_id": string | null,"visibility": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id"?: string | null,"created_at"?: string,"household_id": string,"icon"?: string | null,"id"?: string,"live"?: boolean,"name": string,"sort_order"?: number,"updated_at"?: string,"video_id"?: string | null,"visibility"?: string
+                  }
+                  Update: {
+                    "channel_id"?: string | null,"created_at"?: string,"household_id"?: string,"icon"?: string | null,"id"?: string,"live"?: boolean,"name"?: string,"sort_order"?: number,"updated_at"?: string,"video_id"?: string | null,"visibility"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "wallpapers_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"week_plan_days": {
                   Row: {
                     "day_type_id": string,"household_id": string,"week_plan_id": string,"weekday": number
@@ -1919,6 +1938,12 @@ isOneToOne: false
 "add_starter_routines":
 { Args: { "target_household": string }; Returns: undefined
                            },
+"add_starter_wallpapers":
+{ Args: { "hid": string }; Returns: undefined
+                           },
+"add_wallpaper":
+{ Args: { "channel": string,"is_live": boolean,"pin": string,"video": string,"wallpaper_icon": string,"wallpaper_name": string }; Returns: string
+                           },
 "bright_theme_tokens":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -1931,6 +1956,12 @@ isOneToOne: false
 "delete_household":
 { Args: { "confirm_name": string,"target": string }; Returns: undefined
                            },
+"dishes_only_for":
+{ Args: { "target_household": string }; Returns: undefined
+                           },
+"household_has_parent_pin":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "member_has_pin":
 { Args: { "member_id": string }; Returns: boolean
                            },
@@ -1938,6 +1969,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "created_at": string,"id": string,"is_current": boolean,"name": string
             }[]
+                           },
+"remove_wallpaper":
+{ Args: { "pin": string,"wallpaper_id": string }; Returns: undefined
                            },
 "set_member_pin":
 { Args: { "member_id": string,"pin": string }; Returns: undefined
@@ -1953,6 +1987,9 @@ isOneToOne: false
                            },
 "verify_member_pin":
 { Args: { "member_id": string,"pin": string }; Returns: boolean
+                           },
+"verify_parent_pin":
+{ Args: { "pin": string }; Returns: boolean
                            }
           }
           Enums: {
