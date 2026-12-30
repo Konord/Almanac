@@ -4,8 +4,7 @@ import type { Database } from "@/lib/database.types";
 import { supabaseKey, supabaseUrl } from "@/lib/supabase/server";
 
 /** Pages anyone can open without signing in. */
-// "/sounds" is the temporary sound board: it shows no household data.
-const PUBLIC_PATHS = ["/login", "/sounds"];
+const PUBLIC_PATHS = ["/login"];
 
 /**
  * Runs before every page. It refreshes the login session if it's about to
