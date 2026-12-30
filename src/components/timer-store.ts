@@ -114,10 +114,10 @@ export function useAlarm(timers: KitchenTimer[], now: number) {
     const due = timers.filter((t) => !t.rang && t.endsAt <= now);
     if (due.length === 0) return;
     write(read().map((t) => (due.some((d) => d.id === t.id) ? { ...t, rang: true } : t)));
-    // The wooden chime, three times, where this screen has sounds on (even in quiet hours: someone set this timer). Otherwise the old beeps.
+    // The two-bell chime, three times, where this screen has sounds on (even in quiet hours: someone set this timer). Otherwise the old beeps.
     if (sfx("timer", { evenInQuietHours: true })) {
-      sfx("timer", { evenInQuietHours: true, delay: 1.9 });
-      sfx("timer", { evenInQuietHours: true, delay: 3.8 });
+      sfx("timer", { evenInQuietHours: true, delay: 2.3 });
+      sfx("timer", { evenInQuietHours: true, delay: 4.6 });
     } else beep();
   }, [timers, now]);
 }
