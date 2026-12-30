@@ -81,6 +81,19 @@ the mat reads the title, artist and year from it. A `.txt` file with the same
 name beside a painting (`Artist - Title (year).txt`) is its story, shown when
 someone taps About. Copy the `.txt` files along with the paintings.
 
+**Videos for the Wallpapers app** live on the big drive too. On the server:
+
+```
+mkdir -p /mnt/storage/media/almanac-wallpapers
+```
+
+Add `WALLPAPER_FOLDER=/mnt/storage/media/almanac-wallpapers` to
+`/opt/almanac/.env.local`. On the PC it's `M:\almanac-wallpapers`. Every video
+in it shows in Wallpapers, named after its file (`Yule log.mp4` shows as
+"Yule log"), within a minute, no restart. MP4 files (H.264 with AAC sound)
+play best. A picture with the same name beside a video (`Yule log.jpg`) is
+its card's picture; without one the card shows a frame from the video.
+
 ## Stage 3: run it and start on boot
 
 On the server:
