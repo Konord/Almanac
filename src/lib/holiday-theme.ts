@@ -11,7 +11,8 @@
  * look the same whatever the day.
  *
  * Whole-screen spans (Connor, 2026-12-23): the Christmas look runs from
- * Dec 24 through New Year's Day, Easter from Good Friday through Easter
+ * Dec 24 to Dec 30, and New Year's Eve and Day get black and gold (Connor,
+ * 2026-12-30); Easter from Good Friday through Easter
  * Monday. Family Day, Thanksgiving and Halloween get their own colours on
  * the day, and so does a family member's birthday. No ribbons, no countdown.
  *
@@ -23,7 +24,8 @@ import { addDays, type LocalDate } from "./time.ts";
 
 /** The colour tokens a holiday may change (see src/theme/tokens.ts). Nothing else. */
 export type HolidayColours = {
-  rail: string;
+  /** The page background behind the panels. The rail colour itself stays light: it also fills quiet buttons inside panels (time pickers, chips), which went unreadable when it turned dark (Connor, 2026-12-30). */
+  page: string;
   board: string;
   panel: string;
   frame: string;
@@ -39,13 +41,13 @@ export type HolidayColours = {
   handle: string;
 };
 
-export type HolidayThemeName = "christmas" | "easter" | "familyday" | "thanksgiving" | "halloween" | "birthday";
+export type HolidayThemeName = "christmas" | "newyear" | "easter" | "familyday" | "thanksgiving" | "halloween" | "birthday" | "valentine" | "arbor" | "canada";
 
 export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: HolidayColours }> = {
   christmas: {
     emoji: "🎄",
     colours: {
-      rail: "#1A3C2E", // deep pine
+      page: "#1A3C2E", // deep pine
       board: "#FBF6EE",
       panel: "#EFE6D6",
       frame: "#E0D4C2",
@@ -60,54 +62,72 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
       handle: "#E8E0D0",
     },
   },
+  newyear: {
+    emoji: "🥂",
+    colours: {
+      page: "#15130F", // black
+      board: "#FBFAF7",
+      panel: "#EEEBE3",
+      frame: "#DDD8CC",
+      title: "#F2DFA6", // gold
+      titleSoft: "#D8D4CC", // silver
+      primary: "#C9A227",
+      primaryInk: "#15130F",
+      tabOn: "#C9A227",
+      tabOnInk: "#15130F",
+      now: "#7A5C0E",
+      nowOnTint: "#7A5C0E",
+      handle: "#D8D4CC",
+    },
+  },
   easter: {
     emoji: "🐣",
     colours: {
-      rail: "#3A2F57", // deep lilac
+      page: "#E0D0F2", // pastel lilac under the egg bands
       board: "#FBF9F4",
       panel: "#F0EBF4",
       frame: "#E0D8E8",
-      title: "#F7F3FB",
-      titleSoft: "#E3D9F0",
+      title: "#4A3A6B",
+      titleSoft: "#5B4A7C",
       primary: "#6B44A3",
       primaryInk: "#FFFFFF",
       tabOn: "#6B44A3",
       tabOnInk: "#FFFFFF",
       now: "#5E3A93",
       nowOnTint: "#5E3A93",
-      handle: "#E3D9F0",
+      handle: "#5B4A7C",
     },
   },
   familyday: {
     emoji: "🏠",
     colours: {
-      rail: "#17344C", // winter navy
-      board: "#F8FAFB",
+      page: "#8FB3CC", // soft blue
+      board: "#FAFCFD",
       panel: "#E8EEF2",
       frame: "#D5DFE6",
-      title: "#F2F6F9",
-      titleSoft: "#D6E3EC",
-      primary: "#1D6583",
+      title: "#12293B",
+      titleSoft: "#27425A",
+      primary: "#1D5673",
       primaryInk: "#FFFFFF",
-      tabOn: "#1D6583",
+      tabOn: "#1D5673",
       tabOnInk: "#FFFFFF",
       now: "#185A75",
       nowOnTint: "#185A75",
-      handle: "#D6E3EC",
+      handle: "#27425A",
     },
   },
   thanksgiving: {
     emoji: "🦃",
     colours: {
-      rail: "#3B2517", // walnut
+      page: "#6A3312", // burnt orange-brown
       board: "#FBF7F1",
       panel: "#F1E8DC",
       frame: "#E2D5C4",
       title: "#F8F1E6",
       titleSoft: "#EBDCC5",
-      primary: "#9A4416",
+      primary: "#A84A16",
       primaryInk: "#FFFFFF",
-      tabOn: "#9A4416",
+      tabOn: "#A84A16",
       tabOnInk: "#FFFFFF",
       now: "#8A3B12",
       nowOnTint: "#8A3B12",
@@ -117,25 +137,79 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
   birthday: {
     emoji: "🎂",
     colours: {
-      rail: "#4A1A3A", // berry
-      board: "#FCF8F9",
-      panel: "#F4E8EE",
-      frame: "#E8D6DF",
-      title: "#FBF2F6",
-      titleSoft: "#F0D6E3",
-      primary: "#A3295F",
+      page: "#FFFFFF", // white, like wrapping paper
+      board: "#FFFFFF",
+      panel: "#F1F3F6",
+      frame: "#E3E6EA",
+      title: "#23262B",
+      titleSoft: "#4E535B",
+      primary: "#C9231A",
       primaryInk: "#FFFFFF",
-      tabOn: "#A3295F",
+      tabOn: "#C9231A",
       tabOnInk: "#FFFFFF",
-      now: "#922454",
-      nowOnTint: "#922454",
-      handle: "#F0D6E3",
+      now: "#B81F17",
+      nowOnTint: "#B81F17",
+      handle: "#4E535B",
+    },
+  },
+  valentine: {
+    emoji: "💝",
+    colours: {
+      page: "#FBE3EA", // pale pink
+      board: "#FFFDFD",
+      panel: "#F8EDF0",
+      frame: "#EDD9E0",
+      title: "#7A1F3D",
+      titleSoft: "#93405A",
+      primary: "#C22D5B",
+      primaryInk: "#FFFFFF",
+      tabOn: "#C22D5B",
+      tabOnInk: "#FFFFFF",
+      now: "#A82550",
+      nowOnTint: "#A82550",
+      handle: "#93405A",
+    },
+  },
+  arbor: {
+    emoji: "🌳",
+    colours: {
+      page: "#2E5E3C", // leaf green
+      board: "#FBFDF9",
+      panel: "#EAF1E4",
+      frame: "#D8E4D0",
+      title: "#F3F8EE",
+      titleSoft: "#D5E6CC",
+      primary: "#3A7436",
+      primaryInk: "#FFFFFF",
+      tabOn: "#3A7436",
+      tabOnInk: "#FFFFFF",
+      now: "#2F6E3A",
+      nowOnTint: "#2F6E3A",
+      handle: "#D5E6CC",
+    },
+  },
+  canada: {
+    emoji: "🍁",
+    colours: {
+      page: "#B3202A", // flag red
+      board: "#FFFDFD",
+      panel: "#F7ECEC",
+      frame: "#EBD8D9",
+      title: "#FFFFFF",
+      titleSoft: "#FBDADD",
+      primary: "#7E141C",
+      primaryInk: "#FFFFFF",
+      tabOn: "#7E141C",
+      tabOnInk: "#FFFFFF",
+      now: "#7E141C",
+      nowOnTint: "#7E141C",
+      handle: "#FBDADD",
     },
   },
   halloween: {
     emoji: "🎃",
     colours: {
-      rail: "#1C1524", // purple-black
+      page: "#1C1524", // purple-black
       board: "#F7F4F0",
       panel: "#EDE7E0",
       frame: "#DDD5CC",
@@ -179,6 +253,9 @@ export function themeFor(name: string): HolidayThemeName | null {
   if (/\bhalloween\b/.test(n)) return "halloween";
   if (/\bfamily day\b/.test(n)) return "familyday";
   if (/\bthanksgiving\b/.test(n)) return "thanksgiving";
+  if (/\bvalentine/.test(n)) return "valentine";
+  if (/\barbor day\b/.test(n)) return "arbor";
+  if (/\bcanada day\b/.test(n)) return "canada";
   return null;
 }
 
@@ -190,7 +267,8 @@ export function themeFor(name: string): HolidayThemeName | null {
 export function themeOn(date: LocalDate, specials: readonly HolidayToday[], family: readonly string[], enabled: boolean): HolidayThemeName | null {
   if (!enabled) return null;
   const md = date.slice(5);
-  if (md >= "12-24" || md === "01-01") return "christmas";
+  if (md === "12-31" || md === "01-01") return "newyear";
+  if (md >= "12-24") return "christmas";
   const easter = easterSunday(Number(date.slice(0, 4)));
   if (date >= addDays(easter, -2) && date <= addDays(easter, 1)) return "easter";
   for (const s of specials) {

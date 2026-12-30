@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { MapPin } from "@phosphor-icons/react/dist/ssr";
 import { Emoji } from "@/components/ui";
@@ -51,13 +52,12 @@ export function cardHeight(minutes: number | null): string | undefined {
 }
 
 /** A timed event at the original Glance A size: time column, picture, handwritten title. */
-export function EventCard({ event }: { event: AgendaEvent }) {
+export function EventCard({ event, nested = false }: { event: AgendaEvent; nested?: boolean }) {
   const { tint, bar } = cardColours(event.colours);
   return (
     <Link
       href={event.href}
-      data-card
-      {...(event.past ? { "data-past": "" } : {})}
+      {...(nested ? {} : { "data-card": "", ...(event.past ? { "data-past": "" } : {}) })}
       aria-label={`Edit event: ${event.title}`}
       // The card clips its colour bar to its rounded corners, so the bar follows the curve at any height.
       className="relative grid min-h-24 shrink-0 overflow-hidden grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 rounded-[var(--radius-card)] py-[0.9rem] pr-5 pl-7"
@@ -103,7 +103,8 @@ export type AgendaMeal = {
  * the Agenda too). The meal-yellow of the dinner card and the Week view's
  * meal blocks; tapping it opens cooking.
  */
-export function MealCard({ meal }: { meal: AgendaMeal }) {
+export function MealCard({ meal, nested = false }: { meal: AgendaMeal; nested?: boolean }) {
+  const marks = nested ? {} : { "data-card": "", ...(meal.past ? { "data-past": "" } : {}) };
   const className = "grid min-h-[4.25rem] shrink-0 grid-cols-[8.5rem_3.5rem_minmax(0,1fr)] items-center gap-5 rounded-[var(--radius-card)] bg-meal py-[0.4rem] pr-5 pl-7 text-meal-ink";
   const inside = (
     <>
@@ -119,12 +120,12 @@ export function MealCard({ meal }: { meal: AgendaMeal }) {
   );
   if (!meal.href)
     return (
-      <div data-card {...(meal.past ? { "data-past": "" } : {})} aria-label={`${meal.label}: ${meal.title}`} className={className}>
+      <div {...marks} aria-label={`${meal.label}: ${meal.title}`} className={className}>
         {inside}
       </div>
     );
   return (
-    <Link href={meal.href} data-card {...(meal.past ? { "data-past": "" } : {})} aria-label={`${meal.label}: ${meal.title}. Open cooking`} className={className}>
+    <Link href={meal.href} {...marks} aria-label={`${meal.label}: ${meal.title}. Open cooking`} className={className}>
       {inside}
     </Link>
   );
@@ -142,8 +143,8 @@ export type AllDayChip = {
 };
 
 /** The all-day strip across the top of the event column: one row, then "+N". */
-export function AllDayStrip({ chips }: { chips: AllDayChip[] }) {
-  if (chips.length === 0) return null;
+export function AllDayStrip({ chips, end }: { chips: AllDayChip[]; end?: ReactNode }) {
+  if (chips.length === 0 && !end) return null;
   return (
     // The strip is the chips' height (46px at 1440, as mocked). It clips sideways
     // only, so each chip's tap area can reach above and below it (48px+).
@@ -177,6 +178,7 @@ export function AllDayStrip({ chips }: { chips: AllDayChip[] }) {
         );
       })}
       <span data-more-chip hidden className="flex h-[2.15rem] shrink-0 items-center rounded-[var(--radius-small)] bg-panel px-[0.55rem] text-[1.15rem] font-extrabold text-ink-muted" />
+      {end}
     </div>
   );
 }

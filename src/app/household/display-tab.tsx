@@ -30,6 +30,8 @@ export function DisplayTab({
   onScreenSaver,
   sounds,
   onSounds,
+  soundsHere,
+  onSoundsHere,
   apps,
   onApps,
 }: {
@@ -41,6 +43,9 @@ export function DisplayTab({
   onScreenSaver: (v: ScreenSaverSettings) => void;
   sounds: SoundSettings;
   onSounds: (v: Partial<SoundSettings>) => void;
+  /** Whether this screen plays sounds (kept in this browser, saved with the rest). */
+  soundsHere: boolean;
+  onSoundsHere: (on: boolean) => void;
   apps: AppDraft[];
   onApps: (v: AppDraft[]) => void;
 }) {
@@ -62,10 +67,14 @@ export function DisplayTab({
         <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-3">
           <Card title="Sound" icon={SpeakerHigh} tint="purple">
             <div className="mt-2 flex flex-col gap-4">
-              <Field label="Sounds">
-                <Toggle label="Sounds" value={sounds.muted ? "mute" : "on"} onChange={(v) => onSounds({ muted: v === "mute" })} options={[{ value: "on", label: "On" }, { value: "mute", label: "Mute" }]} />
+              {/* About this one screen (kept in this browser): on for the kitchen screen, off elsewhere. */}
+              <Field label="Sounds on this screen">
+                <Toggle label="Sounds on this screen" value={soundsHere ? "on" : "off"} onChange={(v) => onSoundsHere(v === "on")} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
               </Field>
-              <p className="text-lg text-ink-muted">Ticks, timers and alerts, from the kitchen screen&apos;s speaker.</p>
+              <Field label="Volume">
+                <Toggle label="Volume" value={sounds.volume} onChange={(volume) => onSounds({ volume })} options={[{ value: "soft", label: "Soft" }, { value: "medium", label: "Mid" }, { value: "loud", label: "Loud" }]} />
+              </Field>
+              <p className="text-lg text-ink-muted">Pencil, paper and a timer chime, from this screen&apos;s speaker.</p>
             </div>
           </Card>
           <Card title="Quiet hours" icon={Moon} tint="blue">

@@ -614,7 +614,7 @@ function DayPanel({
               </div>
             </div>
           ) : (
-            <button type="button" onClick={() => setConfirmRemove(true)} className="mt-auto flex min-h-[var(--touch-target)] shrink-0 items-center gap-2 self-start text-[1.25rem] font-bold text-danger">
+            <button type="button" data-sound="none" onClick={() => setConfirmRemove(true)} className="mt-auto flex min-h-[var(--touch-target)] shrink-0 items-center gap-2 self-start text-[1.25rem] font-bold text-danger">
               <Trash size="1.5rem" aria-hidden />
               Remove this chore day
             </button>
@@ -861,7 +861,7 @@ function OccasionalEditor({
         <button type="button" onClick={() => set({ active: !c.active })} aria-pressed={!c.active} className={`${secondaryActionClass} bg-board! px-4! text-[1.25rem]!`}>
           {c.active ? "Pause" : "Turn on"}
         </button>
-        <IconButton label={`Remove ${c.name}`} danger onClick={() => setConfirmRemove(true)}>
+        <IconButton label={`Remove ${c.name}`} danger asks onClick={() => setConfirmRemove(true)}>
           <Trash size="1.5rem" aria-hidden />
         </IconButton>
       </div>
@@ -1134,13 +1134,14 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function IconButton({ label, onClick, children, danger = false }: { label: string; onClick: () => void; children: ReactNode; danger?: boolean }) {
+function IconButton({ label, onClick, children, danger = false, asks = false }: { label: string; onClick: () => void; children: ReactNode; danger?: boolean; /** It only asks "are you sure?": no sound yet. */ asks?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
       title={label}
+      data-sound={asks ? "none" : undefined}
       className={`flex size-[var(--touch-target)] shrink-0 items-center justify-center rounded-full bg-panel ${danger ? "text-danger" : "text-ink"}`}
     >
       {children}

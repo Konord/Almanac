@@ -22,6 +22,7 @@ import { ScreenSaverTab, type ArtOverview, type ScreenSaverView } from "./screen
 import type { SpotifyInfo } from "./spotify-tab";
 import type { WeatherInfo } from "./weather-tab";
 import { setScreenSaverHere, useScreenSaverHere } from "@/components/screen-saver-here";
+import { setSoundsHere, useSoundsHere } from "@/lib/sfx";
 import { useLauncher } from "@/components/launcher-store";
 import type { MemberDraft, SettingsDraft } from "./draft";
 
@@ -105,10 +106,16 @@ export function SettingsEditor({
   const hereSaved = hereNow === "on" || (hereNow === null && Boolean(helper));
   const [hereDraft, setHereDraft] = useState<boolean | null>(null);
   const here = hereDraft ?? hereSaved;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || here !== hereSaved;
+  // The same for sounds: on for this screen or not, on by default only on the kitchen PC.
+  const soundsNow = useSoundsHere();
+  const soundsSaved = soundsNow === "on" || (soundsNow === null && Boolean(helper));
+  const [soundsDraft, setSoundsDraft] = useState<boolean | null>(null);
+  const soundsHere = soundsDraft ?? soundsSaved;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || here !== hereSaved || soundsHere !== soundsSaved;
   const guard = useUnsavedChanges(dirty, () => {
     setDraft(initial);
     setHereDraft(null);
+    setSoundsDraft(null);
   });
 
   const set = (changes: Partial<SettingsDraft>) => {
@@ -132,6 +139,8 @@ export function SettingsEditor({
     }
     if (here !== hereSaved) setScreenSaverHere(here ? "on" : "off");
     setHereDraft(null);
+    if (soundsHere !== soundsSaved) setSoundsHere(soundsHere ? "on" : "off");
+    setSoundsDraft(null);
     // Only when the saved data changed, since only then does the editor start afresh.
     if (!then && JSON.stringify(draft) !== JSON.stringify(initial)) placeAfterSave = { tab, view, displayView, connectedView, selected, page };
     guard.saved(then);
@@ -139,6 +148,7 @@ export function SettingsEditor({
   const undo = () => {
     setDraft(initial);
     setHereDraft(null);
+    setSoundsDraft(null);
     setError(null);
     setSelected(initial.members[0]?.id ?? null);
   };
@@ -216,6 +226,8 @@ export function SettingsEditor({
           onScreenSaver={(screenSaver) => set({ screenSaver })}
           sounds={draft.sounds}
           onSounds={setSounds}
+          soundsHere={soundsHere}
+          onSoundsHere={setSoundsDraft}
           apps={draft.apps}
           onApps={(apps) => set({ apps })}
         />

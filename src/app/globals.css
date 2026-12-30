@@ -149,7 +149,8 @@
 }
 
 body {
-  background: var(--color-rail);
+  /* A holiday changes only the page colour; --color-rail also fills quiet buttons, so it stays light. */
+  background: var(--color-page, var(--color-rail));
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-weight: 500;

@@ -7,6 +7,7 @@ import { brightTheme, themeToCssVariables } from "@/theme/tokens";
 import { HouseholdTheme } from "@/theme/HouseholdTheme";
 import { ScreenSaver } from "@/components/screen-saver";
 import { PressFeedback } from "@/components/press-feedback";
+import { SoundsHere } from "@/components/sound-settings";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -34,6 +35,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         {/* Every tap shows a pressed look straight away (UI audit H2). */}
         <PressFeedback />
+        {/* The pencil-and-paper sounds (kitchen screen only, unless a screen turns them on). */}
+        <Suspense>
+          <SoundsHere />
+        </Suspense>
         {/* The art screen saver covers every screen when it comes on (kitchen screen only). */}
         <ScreenSaver />
       </body>

@@ -160,7 +160,6 @@ export async function TodayPanel({
   const todayMeals = placeTodayMeals(
     meals.filter((m) => m.date === today),
     basics,
-    [],
   );
   // A day ahead: the chores the planner has on it (made into tasks only on the day).
   const planned =
