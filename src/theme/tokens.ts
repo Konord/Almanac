@@ -90,6 +90,13 @@ export type ThemeTokens = {
     matWhiteShade: string;
     matCreamShade: string;
     matCharcoalShade: string;
+    /** The brass plate under the painting: its light, middle and dark tones, the engraved letters, and the story bubble over the painting */
+    brassLight: string;
+    brass: string;
+    brassDark: string;
+    brassInk: string;
+    storyBubble: string;
+    storyBubbleInk: string;
     /**
      * One colour per person (see src/lib/colours.ts): strong (accent bars,
      * dots), soft (tints behind their things) and hand (their handwritten
@@ -190,6 +197,12 @@ export const brightTheme: Theme = {
       matWhiteShade: "#6D6252",
       matCreamShade: "#6B5634",
       matCharcoalShade: "#000000",
+      brassLight: "#ECD38F",
+      brass: "#C49A48",
+      brassDark: "#A27B31",
+      brassInk: "#4A320E",
+      storyBubble: "#16130F",
+      storyBubbleInk: "#FBF7EE",
       personBlue: "#2F6FB8",
       personBlueSoft: "#CFE3F8",
       personBlueHand: "#2963A6",
