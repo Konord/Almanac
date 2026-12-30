@@ -4,14 +4,13 @@ import { Emoji } from "@/components/ui";
 import { DraggableMeal } from "@/components/draggable-meal";
 import type { Household } from "@/lib/household";
 import { mealSlot } from "@/lib/meals";
-import { placeRoutines, type Busy } from "@/lib/routine-placement";
 import { zonedToUtc, type LocalDate } from "@/lib/time";
 import { mealIcon, mealName, type Meal, type MealBasics } from "./data";
 import { shortClockTime } from "@/lib/time-text";
 
 /*
  * Meals on the Today screen: a block on the timeline for each meal's
- * eating time (it moves around the plans of the people eating it), the
+ * eating time (a set time: it never moves for plans), the
  * cook's "Start dinner" task, and the Survival button.
  */
 
@@ -35,7 +34,6 @@ export type TodayMeal = {
   eatEnd: number;
   cooked: boolean;
   canCook: boolean;
-  movedFor: string | null;
   /** Moved on the calendar for this day only. */
   moved: boolean;
   /** Leftovers: a blank, nothing to cook. */
@@ -43,15 +41,11 @@ export type TodayMeal = {
 };
 
 /**
- * Where today's meals sit: the eating time. A shared meal stays put when
- * someone's own plans move; it only moves for its cook's plans, or for a
- * plan for the whole family (or everyone eating it).
+ * Where a day's meals sit: at their set eating time (or the time it was
+ * moved to on the calendar that day). Meals never move for plans (Connor,
+ * 2026-12-30): an event over a meal tucks it behind on the Agenda instead.
  */
-export function placeTodayMeals(
-  meals: Meal[],
-  basics: MealBasics,
-  events: { startMin: number; endMin: number; title: string; memberIds: string[] }[],
-): TodayMeal[] {
+export function placeTodayMeals(meals: Meal[], basics: MealBasics): TodayMeal[] {
   const recipes = new Map(basics.recipes.map((r) => [r.id, r]));
   const categories = new Map(basics.categories.map((c) => [c.id, c]));
   const times = new Map(basics.mealTimes.map((t) => [t.id, t]));
@@ -61,16 +55,7 @@ export function placeTodayMeals(
     const block = times.get(m.meal_time_id);
     // A meal moved on the calendar keeps its own time that day.
     const slot = mealSlot(m.eat_at ?? block?.usual_time ?? "18:00", recipe, block?.minutes);
-    const busy: Busy[] = events
-      .filter(
-        (e) =>
-          e.memberIds.length === 0 ||
-          (m.cook_id !== null && e.memberIds.includes(m.cook_id)) ||
-          (m.member_ids.length > 0 && m.member_ids.every((id) => e.memberIds.includes(id))),
-      )
-      .map(({ startMin, endMin, title }) => ({ startMin, endMin, title }));
-    // A meal moved by hand stays where it was put; otherwise it makes way for plans.
-    const [placed] = m.status === "cooked" || m.eat_at ? [{ startMin: slot.start, endMin: slot.start + slot.minutes, movedFor: null }] : placeRoutines([{ id: m.id, start: slot.start, minutes: slot.minutes, direction: "later" }], busy);
+    const placed = { startMin: slot.start, endMin: slot.start + slot.minutes };
     return {
       id: m.id,
       mealTimeId: m.meal_time_id,
@@ -86,7 +71,6 @@ export function placeTodayMeals(
       eatEnd: placed.endMin,
       cooked: m.status === "cooked",
       canCook: Boolean(m.recipe_id) || m.dishes.some((d) => d.recipe_id),
-      movedFor: placed.movedFor,
       moved: m.eat_at !== null,
       blank: categories.get(m.category_id ?? "")?.is_leftovers ?? false,
     };
@@ -128,7 +112,6 @@ export function MealBlock({
         <span className="font-hand text-xl">{meal.name}</span>{" "}
         <span className="text-sm font-bold whitespace-nowrap">
           {meal.cooked ? "Cooked" : eat}
-          {meal.movedFor ? ` · after ${meal.movedFor}` : ""}
         </span>
       </span>
       {meal.cooked ? <Check size="1.5rem" weight="bold" className="shrink-0" aria-label="Cooked" /> : null}
