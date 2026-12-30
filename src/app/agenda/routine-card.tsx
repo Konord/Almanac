@@ -161,6 +161,8 @@ export function TuckStack({ front, under, flipHref, minHeight, past = false }: {
       <Link
         href={flipHref}
         scroll={false}
+        // The paper whoosh, on screens with sounds on (components/sounds.tsx).
+        data-sound="shuffle"
         aria-label={`Bring ${under.map((u) => u.label).join(" and ")} to the front`}
         className="absolute inset-0 flex flex-col overflow-hidden rounded-[var(--radius-card)] shadow-[inset_0_0_0_1px_rgba(30,35,45,0.06)]"
       >
@@ -187,6 +189,7 @@ export function TuckEye({ href, on }: { href: string; on: boolean }) {
     <Link
       href={href}
       scroll={false}
+      data-sound="shuffle"
       aria-pressed={on}
       aria-label={on ? "Put events back on top" : "Bring routines and meals to the front"}
       className="-my-[0.43rem] ml-auto flex shrink-0 py-[0.43rem] pl-2"

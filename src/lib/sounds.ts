@@ -58,7 +58,7 @@ export const SOUNDS: Record<SoundName, Sound> = {
   delete: { files: ["/sounds/delete.mp3"], volume: 0.55, wander: 0.04 },
   /** A kitchen timer runs out. */
   timer: { files: ["/sounds/timer.mp3"], volume: 1, wander: 0 },
-  /** Swapping routines and events front to back (for the button, once it exists). */
+  /** Swapping routines and events front to back on the Agenda (the eye, or a tapped notch). */
   shuffle: { files: ["/sounds/shuffle.mp3"], volume: 0.9, wander: 0.03 },
 };
 
