@@ -8,7 +8,8 @@ import { saverMode, toMinutes, type MatColour, type SaverMode } from "@/lib/scre
 import { localDateOf, localTimeOf } from "@/lib/time";
 import { useLauncher } from "./launcher-store";
 import { useScreenSaverHere } from "./screen-saver-here";
-import { YuleFire } from "./yule-log";
+import { useWallpaperPlaying } from "./wallpaper-playing";
+import { YuleFire } from "./youtube-wallpaper";
 
 /*
  * The art screen saver (2026-11-12): a painting in a mat over the whole
@@ -62,7 +63,9 @@ export function ScreenSaver() {
   const here = useScreenSaverHere();
   const { helper } = useLauncher();
   const enabled = here === "on" || (here === null && Boolean(helper));
-  const appOpen = Boolean(helper && helper.open);
+  // A living wallpaper playing full screen counts as an open app: never covered.
+  const wallpaper = useWallpaperPlaying();
+  const appOpen = Boolean(helper && helper.open) || wallpaper;
 
   const [plan, setPlan] = useState<SaverPlan | null>(null);
   const [mode, setMode] = useState<SaverMode>("none");

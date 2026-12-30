@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { SpeakerSimpleHigh } from "@phosphor-icons/react";
 
 /*
- * The Yule log's fire (2026-12-23): a YouTube fire video over the whole
- * screen, looping, with its crackle. See src/lib/yule-log.ts.
+ * A YouTube video over the whole screen, with its sound: the Yule log's
+ * fire (2026-12-23, src/lib/yule-log.ts) and the living wallpapers
+ * (2026-12-30, src/lib/wallpapers.ts). A long video loops; a channel shows
+ * whatever it is streaming live now.
  *
  * It uses YouTube's own player script (the IFrame Player API), loaded only
  * when the fire first shows. The video is a little larger than the screen
@@ -71,15 +73,49 @@ function loadApi(): Promise<YouTubeApi> {
   return api;
 }
 
+/** The Yule log's fire, in the screen saver. */
 export function YuleFire({ video, volume }: { video: string; volume: number }) {
+  return <YouTubeWallpaper video={video} volume={volume} cantPlay="This fire video can't be played here. Pick another in Settings › Screen saver › Yule log." />;
+}
+
+export function YouTubeWallpaper({
+  video = null,
+  channel = null,
+  volume,
+  cantPlay = "This video can't be played here.",
+}: {
+  video?: string | null;
+  /** A channel's id (UC…): shows what it's streaming live now. */
+  channel?: string | null;
+  volume: number;
+  /** What to say when YouTube won't play it. */
+  cantPlay?: string;
+}) {
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   const [burning, setBurning] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
+  const volumeNow = useRef(volume);
+  // A new volume while it plays (the wallpaper's controls).
+  useEffect(() => {
+    volumeNow.current = volume;
+    const p = player.current;
+    if (!p || needsTap) return;
+    try {
+      if (volume > 0) {
+        p.unMute();
+        p.setVolume(volume);
+      } else p.mute();
+    } catch {
+      // Not ready yet: it starts at this volume.
+    }
+  }, [volume, needsTap]);
+
   useEffect(() => {
     let gone = false;
+    const volume = volumeNow.current;
     let check: ReturnType<typeof setTimeout> | undefined;
     loadApi()
       .then((YT) => {
@@ -87,9 +123,20 @@ export function YuleFire({ video, volume }: { video: string; volume: number }) {
         const el = document.createElement("div");
         holder.current.replaceChildren(el);
         player.current = new YT.Player(el, {
-          videoId: video,
+          // A channel's live stream is the "live_stream" video with the channel named.
+          videoId: video ?? "live_stream",
           host: "https://www.youtube-nocookie.com",
-          playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, playsinline: 1, loop: 1, playlist: video, origin: window.location.origin },
+          playerVars: {
+            autoplay: 1,
+            controls: 0,
+            disablekb: 1,
+            fs: 0,
+            iv_load_policy: 3,
+            rel: 0,
+            playsinline: 1,
+            origin: window.location.origin,
+            ...(video ? { loop: 1, playlist: video } : { channel: channel ?? "" }),
+          },
           events: {
             onReady: (e) => {
               if (volume > 0) {
@@ -102,7 +149,7 @@ export function YuleFire({ video, volume }: { video: string; volume: number }) {
                 if (gone || e.target.getPlayerState() === PLAYING) return;
                 e.target.mute();
                 e.target.playVideo();
-                if (volume > 0) setNeedsTap(true);
+                if (volumeNow.current > 0) setNeedsTap(true);
               }, 2500);
             },
             onStateChange: (e) => {
@@ -112,20 +159,20 @@ export function YuleFire({ video, volume }: { video: string; volume: number }) {
                 e.target.playVideo();
               }
             },
-            onError: () => setProblem("This fire video can't be played here. Pick another in Settings › Screen saver › Yule log."),
+            onError: () => setProblem(cantPlay),
           },
         });
       })
-      .catch(() => setProblem("The fire needs the internet (YouTube), and it couldn't be reached."));
+      .catch(() => setProblem("This needs the internet (YouTube), and it couldn't be reached."));
     return () => {
       gone = true;
       clearTimeout(check);
       player.current?.destroy();
       player.current = null;
     };
-    // The volume is set when it starts; a change shows from the next start.
+    // A new volume is set by the effect above, without starting again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [video]);
+  }, [video, channel]);
 
   return (
     <div className="absolute inset-0 overflow-hidden bg-black">
@@ -140,7 +187,77 @@ export function YuleFire({ video, volume }: { video: string; volume: number }) {
           onPointerUp={(e) => {
             e.stopPropagation();
             player.current?.unMute();
-            player.current?.setVolume(volume);
+            player.current?.setVolume(volumeNow.current);
+            setNeedsTap(false);
+          }}
+          className="absolute right-[2vw] bottom-[3vh] flex min-h-[var(--touch-target)] items-center gap-2 rounded-full bg-black/45 px-5 text-xl font-bold text-white/90"
+        >
+          <SpeakerSimpleHigh size="1.5rem" weight="fill" aria-hidden />
+          Tap for sound
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A video file from the wallpapers folder (src/lib/wallpaper-folder.ts),
+ * over the whole screen, looping, with its sound. If the browser holds the
+ * sound back it plays silently with "Tap for sound", like the YouTube ones.
+ */
+export function VideoFileWallpaper({ src, volume }: { src: string; volume: number }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [burning, setBurning] = useState(false);
+  const [needsTap, setNeedsTap] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    const v = video.current;
+    if (!v || needsTap) return;
+    v.volume = Math.min(1, volume / 100);
+    v.muted = volume === 0;
+  }, [volume, needsTap]);
+
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    v.volume = Math.min(1, volume / 100);
+    v.muted = volume === 0;
+    v.play().catch(() => {
+      // Sound held back: play it muted instead.
+      v.muted = true;
+      v.play().catch(() => setProblem("This video can't be played here."));
+      if (volume > 0) setNeedsTap(true);
+    });
+    // Only when the file changes; the volume has its own effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src]);
+
+  return (
+    <div className="absolute inset-0 overflow-hidden bg-black">
+      <video
+        ref={video}
+        src={src}
+        loop
+        playsInline
+        preload="auto"
+        onPlaying={() => setBurning(true)}
+        onError={() => setProblem("This video can't be played here. MP4 files work best.")}
+        className={`pointer-events-none absolute inset-0 size-full object-cover transition-opacity duration-1000 ${burning ? "opacity-100" : "opacity-0"}`}
+      />
+      {problem ? <p className="absolute inset-x-0 bottom-[12vh] text-center text-2xl text-white/80">{problem}</p> : null}
+      {needsTap ? (
+        <button
+          type="button"
+          data-saver-keep
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            const v = video.current;
+            if (v) {
+              v.muted = false;
+              v.volume = Math.min(1, volume / 100);
+            }
             setNeedsTap(false);
           }}
           className="absolute right-[2vw] bottom-[3vh] flex min-h-[var(--touch-target)] items-center gap-2 rounded-full bg-black/45 px-5 text-xl font-bold text-white/90"

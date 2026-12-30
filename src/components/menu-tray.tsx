@@ -35,7 +35,7 @@ import type { Icon } from "@phosphor-icons/react";
  * buttons (2026-11-16), when its monitor can be set over the video cable.
  */
 
-export type Section = "today" | "calendar" | "chores" | "lists" | "routines" | "habits" | "meals" | "review" | "settings";
+export type Section = "today" | "calendar" | "chores" | "lists" | "routines" | "habits" | "meals" | "review" | "settings" | "wallpapers";
 
 const ITEMS: { section: Section; href: string; label: string; icon: Icon }[] = [
   // Calendar goes back to whichever display (Agenda, Week, Month) this screen
@@ -132,7 +132,8 @@ export function MenuTray({ section }: { section: Section }) {
   useEdgeSwipe("bottom", () => openTo(1), !open);
   const swipeAway = useSwipeAway("bottom", () => (tier === 2 ? setTier(1) : close()));
 
-  const apps = launcher.apps.slice(0, MAX_APPS);
+  // Living wallpapers always come first, so one fewer of the household's apps fits.
+  const apps = launcher.apps.slice(0, MAX_APPS - 1);
 
   return (
     <>
@@ -199,8 +200,11 @@ export function MenuTray({ section }: { section: Section }) {
 
         {tier === 2 ? (
           <section aria-label="Apps" className="flex w-full flex-col gap-2 pb-3">
-            {apps.length === 0 ? null : (
+            {(
               <ul className="flex justify-center gap-4">
+                <li>
+                  <WallpapersTile onOpen={close} />
+                </li>
                 {apps.map((app) => (
                   <li key={app.id}>
                     <AppTile app={app} onOpen={async () => (await launchApp(app)) && close()} />
@@ -283,3 +287,17 @@ function AppTile({ app, onOpen }: { app: LauncherApp; onOpen: () => void }) {
   );
 }
 
+
+/** Living wallpapers (2026-12-30): Almanac's own app, always first in the apps. */
+function WallpapersTile({ onOpen }: { onOpen: () => void }) {
+  const src = emojiImage("📺");
+  return (
+    <Link href="/wallpapers" onClick={onOpen} aria-label="Open Wallpapers" className="flex w-34 flex-col items-center gap-2 rounded-[1.25rem] pt-1 pb-1 text-ink">
+      <span className="relative flex size-28 items-center justify-center rounded-[1.875rem]" style={{ background: soft("orange") }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- small local picture */}
+        {src ? <img src={src} alt="" aria-hidden className="size-[4.5rem]" /> : <span aria-hidden className="text-[3.5rem] leading-none">📺</span>}
+      </span>
+      <span className="max-w-full truncate text-xl font-bold">Wallpapers</span>
+    </Link>
+  );
+}
