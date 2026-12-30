@@ -37,7 +37,7 @@ export function AppFrame({ section, children }: { section: Section; children: Re
     <div
       className="flex min-h-dvh flex-1 flex-col bg-[var(--color-page,var(--color-rail))] lg:h-dvh lg:max-h-dvh lg:overflow-hidden"
       // On a holiday, a pattern behind the panels (src/lib/holiday-patterns.ts); nothing on a normal day.
-      style={{ backgroundImage: "var(--holiday-pattern, none)", backgroundSize: "var(--holiday-pattern-size, auto)", backgroundRepeat: "var(--holiday-pattern-repeat, repeat)" }}
+      style={{ backgroundImage: "var(--holiday-pattern, none)", backgroundSize: "var(--holiday-pattern-size, auto)" }}
     >
       {/* No strip at the bottom: the tray comes out with a swipe up from the edge (no dock, no side rail). */}
       <main className="flex min-w-0 flex-1 flex-col gap-3.5 p-4 sm:p-6 lg:min-h-0 lg:gap-5 lg:px-8 lg:pt-6 lg:pb-6">

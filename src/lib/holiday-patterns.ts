@@ -18,8 +18,6 @@ export type HolidayPattern = {
   image: string;
   /** The CSS `background-size` value (rem), or null for gradients that carry their own sizes. */
   size: string | null;
-  /** A wash in this colour over the pattern behind the page title, for a busy pattern the title would get lost on. */
-  fade?: string;
 };
 
 const rem = (px: number) => `${px / 16}rem`;
@@ -75,16 +73,19 @@ const balloon = (x: number, y: number, c: string) =>
 
 const PASTELS = ["#F7C9D9", "#FCE9B0", "#C9E8D5", "#CFE0F7", "#E0D0F2"];
 
-/** Wide pastel bands up and down with zigzag edges, like a painted egg: about six across the screen. */
+/** Wide pastel bands up and down with deep zigzag edges, like a painted egg: about six across the screen. */
 function easterBands(): HolidayPattern {
   const w = 300;
+  // Each edge swings 60px either side of the line, one zig every 100px down.
+  const reach = 60;
+  const step = 100;
   const bands = PASTELS.map((colour, i) => {
     const x0 = i * w;
-    const left = [0, 1, 2, 3, 4].map((j) => `${x0 + (j % 2 === 0 ? -14 : 14)},${j * 30}`);
-    const right = [4, 3, 2, 1, 0].map((j) => `${x0 + w + (j % 2 === 0 ? -14 : 14)},${j * 30}`);
+    const left = [0, 1, 2].map((j) => `${x0 + (j % 2 === 0 ? -reach : reach)},${j * step}`);
+    const right = [2, 1, 0].map((j) => `${x0 + w + (j % 2 === 0 ? -reach : reach)},${j * step}`);
     return `<polygon points='${[...left, ...right].join(" ")}' fill='${colour}'/>`;
   }).join("");
-  return tile(w * PASTELS.length, 120, `<rect width='${w * PASTELS.length}' height='120' fill='${PASTELS[PASTELS.length - 1]}'/>${bands}`);
+  return tile(w * PASTELS.length, step * 2, `<rect width='${w * PASTELS.length}' height='${step * 2}' fill='${PASTELS[PASTELS.length - 1]}'/>${bands}`);
 }
 
 /** Bright balloons with room between them and a few confetti dots, on white (Connor's wrapping-paper reference). */
@@ -128,17 +129,14 @@ export const HOLIDAY_PATTERNS = {
   familyday: tile(200, 160, house(20, 18, "#B5CFE0") + heartLine(140, 34, "#B5CFE0") + heartLine(42, 104, "#B5CFE0") + house(120, 96, "#B5CFE0")),
   thanksgiving: plaid("#6A3312", "#783C16", "rgba(214,110,30,0.75)", "rgba(240,190,90,0.6)"),
   halloween: tile(320, 240, bat(20, 40, "#E0701A", 1.9) + bat(180, 90, "#8E5BD0", 1.9) + bat(60, 170, "#6FB34A", 1.9) + bat(220, 196, "#E0701A", 1.3) + bat(150, 20, "#8E5BD0", 1.2)),
-  birthday: { ...balloons(), fade: "255,255,255" },
+  birthday: balloons(),
   valentine: tile(220, 200, heart(50, 40, "#F2A9BF", 2.6) + heart(160, 70, "#E0496F", 1.8) + heart(90, 140, "#F2A9BF", 1.6) + heart(180, 160, "#E0496F", 1.2) + heart(24, 120, "#F7C6D4", 1)),
   // The same spacing as Family Day: two of each tree, one size each.
   arbor: tile(200, 160, roundTree(50, 24, "#5C8F62") + evergreen(150, 28, "#5C8F62") + evergreen(50, 108, "#5C8F62") + roundTree(150, 104, "#5C8F62")),
   canada: tile(280, 240, maple(24, 20, "#C8424B", 0.3, -12) + maple(170, 46, "#D4666D", 0.2, 15) + maple(96, 132, "#C8424B", 0.24, 8) + maple(196, 150, "#C8424B", 0.28, -20) + maple(14, 166, "#D4666D", 0.17, 25)),
 } satisfies Record<string, HolidayPattern>;
 
-/** The CSS variables that draw a pattern on the page (see AppFrame): image, size and repeat lists. */
+/** The CSS variables that draw a pattern on the page (see AppFrame). */
 export function patternVariables(pattern: HolidayPattern): Record<string, string> {
-  const size = pattern.size ?? "auto";
-  if (!pattern.fade) return { "--holiday-pattern": pattern.image, "--holiday-pattern-size": size, "--holiday-pattern-repeat": "repeat" };
-  const wash = `linear-gradient(to bottom, rgba(${pattern.fade},0.88) 0, rgba(${pattern.fade},0.88) 7.5rem, rgba(${pattern.fade},0) 10.5rem)`;
-  return { "--holiday-pattern": `${wash}, ${pattern.image}`, "--holiday-pattern-size": `100% 100%, ${size}`, "--holiday-pattern-repeat": `no-repeat, repeat` };
+  return { "--holiday-pattern": pattern.image, "--holiday-pattern-size": pattern.size ?? "auto" };
 }
