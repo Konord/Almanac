@@ -10,13 +10,13 @@ import { addDays, isLocalDate, localDateOf, zonedToUtc, type LocalDate } from "@
 import { EditEventSheet, readEditing } from "./edit-event";
 import { QuickAddSheet, readAdding } from "./adding";
 import { loadCalendar, rangeOf } from "./data";
-import type { CalendarEvent, CalendarItem, Member } from "./types";
+import type { CalendarEvent, CalendarItem } from "./types";
 import { loadBreaks, loadRoutines } from "../routines/data";
 import { loadSpecialDays } from "../holidays/data";
 import { RoutineChecklist } from "../routines/routine-checklist";
 import { loadTodos } from "../chores/data";
 import { onCalendar } from "@/lib/todos";
-import { MonthView, eventsOnDay, isAllDayStyle, minutesIntoDay } from "./views";
+import { MonthView } from "./views";
 import { WeekView, type WeekMeal } from "./week";
 import { loadMealBasics, loadMeals } from "../meals/data";
 import { cookHref, placeTodayMeals } from "../meals/today";
@@ -72,7 +72,7 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
   const events: CalendarItem[] = items;
   // The week view shows each day's dinner under the date, and list tasks with a time as points.
   const eventsWeek = view === "week";
-  const weekMeals = eventsWeek ? await mealsFor(days, events, members, timeZone) : new Map<LocalDate, WeekMeal[]>();
+  const weekMeals = eventsWeek ? await mealsFor(days) : new Map<LocalDate, WeekMeal[]>();
   const weekTasks =
     eventsWeek ? (await loadTodos()).todos.filter((t) => onCalendar(t) && t.due_date! >= days[0] && t.due_date! <= days[days.length - 1]) : [];
   const { placing, pending, templateHref } = readAdding(params, household.settings, members, templates, "/calendar");
@@ -261,26 +261,16 @@ async function CalendarContent({ searchParams }: { searchParams: PageProps<"/cal
 }
 
 /**
- * The week's meals as blocks: each planned meal at its eating time, moved
- * out of the way of plans the same way the Agenda does it.
+ * The week's meals as blocks: each planned meal at its set eating time,
+ * the same as the Agenda (meals never move for plans: Connor, 2026-12-30).
  */
-async function mealsFor(days: LocalDate[], events: CalendarItem[], members: Member[], timeZone: string): Promise<Map<LocalDate, WeekMeal[]>> {
+async function mealsFor(days: LocalDate[]): Promise<Map<LocalDate, WeekMeal[]>> {
   const [basics, meals] = await Promise.all([loadMealBasics(), loadMeals(days[0], days[days.length - 1])]);
-  const memberIds = new Set(members.map((m) => m.id));
   const result = new Map<LocalDate, WeekMeal[]>();
   for (const day of days) {
-    const plans = eventsOnDay(events, day, timeZone)
-      .filter((e) => !isAllDayStyle(e, timeZone))
-      .map((e) => ({
-        startMin: minutesIntoDay(new Date(e.starts_at), timeZone),
-        endMin: minutesIntoDay(new Date(e.ends_at), timeZone) || 24 * 60,
-        title: e.title,
-        memberIds: e.member_ids.filter((id) => memberIds.has(id)),
-      }));
     const placed = placeTodayMeals(
       meals.filter((m) => m.date === day),
       basics,
-      plans,
     );
     if (placed.length === 0) continue;
     result.set(

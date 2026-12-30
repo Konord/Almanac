@@ -142,7 +142,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/">["searchPar
   const endOf = (e: CalendarItem) => (localDateOf(new Date(e.ends_at), timeZone) > day ? 24 * 60 : minutesIntoDay(new Date(e.ends_at), timeZone));
 
   // Meals and routines sit at their set times; an event over one tucks it behind (Connor, 2026-12-30).
-  const placedMeals = placeTodayMeals(todayMeals, mealBasics, []);
+  const placedMeals = placeTodayMeals(todayMeals, mealBasics);
   // Events and meals in time order; the next event still to start gets "IN 20 MIN".
   const nextEvent = timed
     .filter((e) => isToday && new Date(e.starts_at).getTime() > now.getTime())
