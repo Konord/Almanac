@@ -24,7 +24,8 @@ import { addDays, type LocalDate } from "./time.ts";
 
 /** The colour tokens a holiday may change (see src/theme/tokens.ts). Nothing else. */
 export type HolidayColours = {
-  rail: string;
+  /** The page background behind the panels. The rail colour itself stays light: it also fills quiet buttons inside panels (time pickers, chips), which went unreadable when it turned dark (Connor, 2026-12-30). */
+  page: string;
   board: string;
   panel: string;
   frame: string;
@@ -46,7 +47,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
   christmas: {
     emoji: "🎄",
     colours: {
-      rail: "#1A3C2E", // deep pine
+      page: "#1A3C2E", // deep pine
       board: "#FBF6EE",
       panel: "#EFE6D6",
       frame: "#E0D4C2",
@@ -64,7 +65,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
   newyear: {
     emoji: "🥂",
     colours: {
-      rail: "#15130F", // black
+      page: "#15130F", // black
       board: "#FBFAF7",
       panel: "#EEEBE3",
       frame: "#DDD8CC",
@@ -82,7 +83,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
   easter: {
     emoji: "🐣",
     colours: {
-      rail: "#3A2F57", // deep lilac
+      page: "#3A2F57", // deep lilac
       board: "#FBF9F4",
       panel: "#F0EBF4",
       frame: "#E0D8E8",
@@ -100,7 +101,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
   familyday: {
     emoji: "🏠",
     colours: {
-      rail: "#17344C", // winter navy
+      page: "#17344C", // winter navy
       board: "#F8FAFB",
       panel: "#E8EEF2",
       frame: "#D5DFE6",
@@ -118,7 +119,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
   thanksgiving: {
     emoji: "🦃",
     colours: {
-      rail: "#3B2517", // walnut
+      page: "#3B2517", // walnut
       board: "#FBF7F1",
       panel: "#F1E8DC",
       frame: "#E2D5C4",
@@ -136,7 +137,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
   birthday: {
     emoji: "🎂",
     colours: {
-      rail: "#4A1A3A", // berry
+      page: "#4A1A3A", // berry
       board: "#FCF8F9",
       panel: "#F4E8EE",
       frame: "#E8D6DF",
@@ -154,7 +155,7 @@ export const HOLIDAY_THEMES: Record<HolidayThemeName, { emoji: string; colours: 
   halloween: {
     emoji: "🎃",
     colours: {
-      rail: "#1C1524", // purple-black
+      page: "#1C1524", // purple-black
       board: "#F7F4F0",
       panel: "#EDE7E0",
       frame: "#DDD5CC",

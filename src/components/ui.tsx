@@ -34,7 +34,7 @@ export type { Section };
  */
 export function AppFrame({ section, children }: { section: Section; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-rail lg:h-dvh lg:max-h-dvh lg:overflow-hidden">
+    <div className="flex min-h-dvh flex-1 flex-col bg-[var(--color-page,var(--color-rail))] lg:h-dvh lg:max-h-dvh lg:overflow-hidden">
       {/* No strip at the bottom: the tray comes out with a swipe up from the edge (no dock, no side rail). */}
       <main className="flex min-w-0 flex-1 flex-col gap-3.5 p-4 sm:p-6 lg:min-h-0 lg:gap-5 lg:px-8 lg:pt-6 lg:pb-6">
         {children}
