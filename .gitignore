@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# sound packs as downloaded (two are paid: never upload them)
+/SFX/
