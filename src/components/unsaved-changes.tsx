@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "@phosphor-icons/react";
+import { sfx } from "@/lib/sfx";
 import { headerActionWidth, primaryActionClass, secondaryActionClass } from "./ui";
 
 /*
@@ -97,6 +98,12 @@ export function SaveButton({
   /** Offer Save even with no changes (the Planner's week not yet sent to the grocery list). */
   ready?: boolean;
 }) {
+  // The two notes once a save has gone through (not on the tap: a save that fails stays quiet).
+  const wasSaving = useRef(false);
+  useEffect(() => {
+    if (wasSaving.current && !saving && !error) sfx("save");
+    wasSaving.current = saving;
+  }, [saving, error]);
   return (
     // One width whatever it shows (Undo + Save, Saving…, or Saved), so the header never shifts after a save (Connor, 2026-11-16).
     <div className="flex min-w-[16rem] shrink-0 items-center justify-end gap-2" role="group" aria-label="Save">
@@ -113,7 +120,7 @@ export function SaveButton({
           </button>
           ) : null}
           {/* The page's one Save: the black main action, with a dot while there are changes. */}
-          <button type="button" onClick={onSave} disabled={saving} className={`${primaryActionClass} ${headerActionWidth} disabled:opacity-70`}>
+          <button type="button" onClick={onSave} disabled={saving} data-sound="none" className={`${primaryActionClass} ${headerActionWidth} disabled:opacity-70`}>
             {dirty ? <span aria-hidden className="size-2.5 rounded-full bg-primary-ink" /> : null}
             {saving ? "Saving…" : "Save"}
           </button>

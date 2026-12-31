@@ -77,7 +77,15 @@ export function MenuTray({ section }: { section: Section }) {
       setCalendarHref(lastDisplayHref());
       sfx("open");
     }
-    setTier(to === 2 && !hasApps ? 1 : to);
+    const next: Tier = to === 2 && !hasApps ? 1 : to;
+    // The apps row coming up is a second sheet of paper sliding out.
+    if (tier === 1 && next === 2) sfx("open");
+    setTier(next);
+  };
+  /** The apps row goes back down; the menu stays. */
+  const hideApps = () => {
+    sfx("close");
+    setTier(1);
   };
   const close = (quiet = false) => {
     if (tier > 0 && !quiet) sfx("close");
@@ -121,7 +129,7 @@ export function MenuTray({ section }: { section: Section }) {
     swipeStart.current = null;
     if (moved > DRAG_PX) openTo(tier === 0 && moved > FAR_DRAG_PX ? 2 : ((tier + 1) as Tier));
     else if (moved < -DRAG_PX) {
-      if (tier === 2) setTier(1);
+      if (tier === 2) hideApps();
       else close();
     }
     else return false;
@@ -130,7 +138,7 @@ export function MenuTray({ section }: { section: Section }) {
 
   // A swipe up from the bottom edge opens the tray; a swipe down on it closes it.
   useEdgeSwipe("bottom", () => openTo(1), !open);
-  const swipeAway = useSwipeAway("bottom", () => (tier === 2 ? setTier(1) : close()));
+  const swipeAway = useSwipeAway("bottom", () => (tier === 2 ? hideApps() : close()));
 
   // Living wallpapers always come first, so one fewer of the household's apps fits.
   const apps = launcher.apps.slice(0, MAX_APPS - 1);
@@ -185,7 +193,8 @@ export function MenuTray({ section }: { section: Section }) {
           onClick={(e) => {
             if (e.defaultPrevented) return;
             if (!hasApps) close();
-            else setTier(tier === 2 ? 1 : 2);
+            else if (tier === 2) hideApps();
+            else openTo(2);
           }}
           className="flex h-12 min-w-48 touch-none items-center justify-center gap-2 px-4 text-lg font-bold text-ink-muted"
         >
@@ -203,11 +212,11 @@ export function MenuTray({ section }: { section: Section }) {
             {(
               <ul className="flex justify-center gap-4">
                 <li>
-                  <WallpapersTile onOpen={close} />
+                  <WallpapersTile onOpen={() => close(true)} />
                 </li>
                 {apps.map((app) => (
                   <li key={app.id}>
-                    <AppTile app={app} onOpen={async () => (await launchApp(app)) && close()} />
+                    <AppTile app={app} onOpen={async () => (await launchApp(app)) && close(true)} />
                   </li>
                 ))}
               </ul>
@@ -259,6 +268,7 @@ function AppTile({ app, onOpen }: { app: LauncherApp; onOpen: () => void }) {
     <button
       type="button"
       disabled={busy}
+      data-sound="app"
       onClick={async () => {
         setBusy(true);
         await onOpen();
@@ -292,7 +302,7 @@ function AppTile({ app, onOpen }: { app: LauncherApp; onOpen: () => void }) {
 function WallpapersTile({ onOpen }: { onOpen: () => void }) {
   const src = emojiImage("📺");
   return (
-    <Link href="/wallpapers" onClick={onOpen} aria-label="Open Wallpapers" className="flex w-34 flex-col items-center gap-2 rounded-[1.25rem] pt-1 pb-1 text-ink">
+    <Link href="/wallpapers" onClick={onOpen} data-sound="app" aria-label="Open Wallpapers" className="flex w-34 flex-col items-center gap-2 rounded-[1.25rem] pt-1 pb-1 text-ink">
       <span className="relative flex size-28 items-center justify-center rounded-[1.875rem]" style={{ background: soft("orange") }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- small local picture */}
         {src ? <img src={src} alt="" aria-hidden className="size-[4.5rem]" /> : <span aria-hidden className="text-[3.5rem] leading-none">📺</span>}
