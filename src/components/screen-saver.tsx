@@ -196,7 +196,7 @@ export function ScreenSaver() {
 
   // The story beside the painting, put away whenever the painting goes or changes.
   const [reading, setReading] = useState<string | null>(null);
-  const storyOpen = showArt && painting !== null && reading === painting.src && painting.story !== null;
+  const storyOpen = showArt && painting !== null && reading === painting.src;
 
   const wake = () => {
     setReading(null);
@@ -247,7 +247,7 @@ export function ArtView({ painting, label, storyOpen, onStory }: { painting: Pai
         <Image src={painting.src} width={painting.width} height={painting.height} sizes="92vw" quality={90} alt="" draggable={false} loading="eager" />
         {storyOpen ? <Story painting={painting} /> : null}
       </div>
-      {label ? <Plate painting={painting} onTap={painting.story ? () => onStory(!storyOpen) : null} /> : null}
+      {label ? <Plate painting={painting} onTap={() => onStory(!storyOpen)} /> : null}
     </div>
   );
 }
@@ -260,11 +260,12 @@ function byLine(p: Painting): string {
 /**
  * The museum plate under the painting (Connor, 2026-12-24): brushed brass
  * with notched ends and two screws, the title and the painter engraved in
- * one plain face. When the painting has a story, tapping the plate opens it
- * (and taps on the plate stay on the screen saver); any other tap goes back
- * to Almanac as always.
+ * one plain face. Tapping the plate opens the story (and taps on the plate
+ * stay on the screen saver); any other tap goes back to Almanac as always.
+ * A painting with no story file still opens the bubble, saying so, so a tap
+ * on the plate never closes the screen saver by surprise.
  */
-function Plate({ painting, onTap }: { painting: Painting; onTap: (() => void) | null }) {
+function Plate({ painting, onTap }: { painting: Painting; onTap: () => void }) {
   const by = byLine(painting);
   const words = (
     <>
@@ -274,13 +275,9 @@ function Plate({ painting, onTap }: { painting: Painting; onTap: (() => void) | 
   );
   return (
     <div className="art-plate-shadow">
-      {onTap ? (
-        <button type="button" data-saver-keep onClick={onTap} aria-label={`About ${painting.label.title}`} className="art-plate">
-          {words}
-        </button>
-      ) : (
-        <div className="art-plate">{words}</div>
-      )}
+      <button type="button" data-saver-keep onClick={onTap} aria-label={`About ${painting.label.title}`} className="art-plate">
+        {words}
+      </button>
     </div>
   );
 }
@@ -292,11 +289,15 @@ function Story({ painting }: { painting: Painting }) {
     <div className="art-story-bubble">
       <p className="text-[1.375rem] leading-snug">{painting.label.title}</p>
       {by ? <p className="mb-[0.4rem] text-[1.125rem] opacity-80">{by}</p> : null}
-      {painting.story!.map((p, i) => (
-        <p key={i} className="text-[1.1875rem] leading-[1.55]">
-          {p}
-        </p>
-      ))}
+      {painting.story ? (
+        painting.story.map((p, i) => (
+          <p key={i} className="text-[1.1875rem] leading-[1.55]">
+            {p}
+          </p>
+        ))
+      ) : (
+        <p className="text-[1.1875rem] leading-[1.55] opacity-80">No story saved for this painting yet.</p>
+      )}
     </div>
   );
 }
