@@ -10,6 +10,7 @@ Almanac's sounds are in `public/sounds/`. What plays when is in
 | `done.mp3` | The last thing on a list | "Wooden Interface Sound Effects Pack" by Stormwave Audio (bought, royalty-free licence). |
 | `untick.mp3`, `open.mp3`, `close.mp3`, `shuffle.mp3` | Unticking; a menu opening and closing; shuffling | "UI Paper" sound pack by shmyak (bought, royalty-free licence). `close.mp3` is the swoosh played lower. |
 | `delete.mp3` | Removing something | "The Designer's Choice: Paper" by Nicholas Judy (free, royalty-free, credit optional). |
+| `save.mp3`, `app.mp3` | A screen's changes saved; an app picked from the tray | The same Wooden Interface pack (Notification 5, Pop-Up 1). |
 | `timer.mp3` | A kitchen timer running out | Made for Almanac (two synthesised bell notes). |
 
 The two bought packs allow use in the app but not passing the files on, so

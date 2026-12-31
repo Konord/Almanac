@@ -13,7 +13,8 @@ import { useLauncher } from "./launcher-store";
  * - <SoundTaps> listens once, for the whole app, for taps that remove
  *   something: any button named "Remove …" or "Delete …" (the app's one
  *   word for taking things away) plays the paper rip, and "Take … off"
- *   plays the soft pluck. A button can say
+ *   plays the soft pluck. A button named just "Save" plays the two notes.
+ *   A button can say
  *   otherwise with data-sound: "none" for a Remove that only asks "are you
  *   sure?", or another sound's name.
  * - <SoundOverlays> plays "open" when something opens over the screen (a
@@ -31,7 +32,7 @@ export function SoundSetup({ settings, timeZone }: { settings: SoundSettings; ti
   return null;
 }
 
-const NAMES: readonly string[] = ["cross", "done", "untick", "open", "close", "delete", "timer", "shuffle"] satisfies SoundName[];
+const NAMES: readonly string[] = ["cross", "done", "untick", "open", "close", "delete", "timer", "shuffle", "save", "app"] satisfies SoundName[];
 
 function soundFor(target: EventTarget | null): SoundName | null {
   if (!(target instanceof Element)) return null;
@@ -41,6 +42,8 @@ function soundFor(target: EventTarget | null): SoundName | null {
   if (asked) return NAMES.includes(asked) ? (asked as SoundName) : null;
   const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
   if (/^(Remove|Delete)\b/.test(name)) return "delete";
+  // A plain Save button (a form's own). The header's Save plays it itself once the save went through (unsaved-changes.tsx).
+  if (/^Save$/.test(name)) return "save";
   // "Take the peas off", "Take this time away": lighter than removing for good.
   return /^Take\b.*\b(off|away)$/.test(name) ? "untick" : null;
 }

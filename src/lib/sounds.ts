@@ -32,7 +32,7 @@ export const DEFAULT_SOUNDS: SoundSettings = { quietFrom: "21:00", quietTo: "07:
 /** How loud each setting plays (1 is the file as it is). */
 export const VOLUME_GAIN: Record<SoundVolume, number> = { soft: 0.35, medium: 0.65, loud: 1 };
 
-export type SoundName = "cross" | "done" | "untick" | "open" | "close" | "delete" | "timer" | "shuffle";
+export type SoundName = "cross" | "done" | "untick" | "open" | "close" | "delete" | "timer" | "shuffle" | "save" | "app";
 
 type Sound = {
   /** Paths under /public. With more than one, they take turns so it never sounds stamped out. */
@@ -60,6 +60,10 @@ export const SOUNDS: Record<SoundName, Sound> = {
   timer: { files: ["/sounds/timer.mp3"], volume: 1, wander: 0 },
   /** Swapping routines and events front to back on the Agenda (the eye, or a tapped notch). */
   shuffle: { files: ["/sounds/shuffle.mp3"], volume: 0.9, wander: 0.03 },
+  /** A screen's changes were saved (two soft notes, once the save went through). */
+  save: { files: ["/sounds/save.mp3"], volume: 0.85, wander: 0 },
+  /** An app is picked from the tray's apps row. */
+  app: { files: ["/sounds/app.mp3"], volume: 0.8, wander: 0.03 },
 };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
