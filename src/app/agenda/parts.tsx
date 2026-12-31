@@ -137,7 +137,7 @@ export type AllDayChip = {
   emoji: string | null;
   /** Things the family added are handwritten; official days (a kind of day, a holiday) are printed. */
   printed: boolean;
-  /** Whose it is (their tint, bar and ink); empty: nobody in particular. */
+  /** Whose it is (their tint and ink); empty: nobody in particular. */
   colours: string[];
   href: string | null;
 };
@@ -151,13 +151,13 @@ export function AllDayStrip({ chips, end }: { chips: AllDayChip[]; end?: ReactNo
     <div data-strip aria-label="All day" className="flex min-w-0 shrink-0 flex-nowrap items-center gap-[0.45rem] overflow-x-clip overflow-y-visible">
       {chips.map((c) => {
         const owned = c.colours.length > 0;
-        const { tint, bar } = owned ? cardColours(c.colours) : { tint: "var(--color-panel)", bar: "" };
-        const look = `relative flex h-[2.15rem] shrink-0 items-center gap-[0.3rem] overflow-hidden rounded-[var(--radius-small)] pr-[0.7rem] text-[1.15rem] font-bold whitespace-nowrap ${
-          owned ? "pl-[0.7rem]" : "pl-[0.55rem]"
-        } ${c.printed ? "" : "font-hand"}`;
+        // One solid colour, no bar down the left side (Connor, 2026-12-31).
+        const tint = owned ? cardColours(c.colours).tint : "var(--color-panel)";
+        const look = `relative flex h-[2.15rem] shrink-0 items-center gap-[0.3rem] overflow-hidden rounded-[var(--radius-small)] pr-[0.7rem] pl-[0.55rem] text-[1.15rem] font-bold whitespace-nowrap ${
+          c.printed ? "" : "font-hand"
+        }`;
         const body = (
           <>
-            {owned ? <span aria-hidden className="absolute inset-y-0 left-0 w-[0.28rem]" style={{ background: bar }} /> : null}
             {c.emoji ? <Emoji emoji={c.emoji} className="size-6" /> : null}
             {c.label}
           </>
