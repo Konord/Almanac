@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireHousehold } from "@/lib/household";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, localDateOf } from "@/lib/time";
-import { choreSchedule } from "../chores/plan";
+import { nextChoreForToday } from "../chores/next-chore";
 import { doChoreToday } from "../chores/manager-actions";
 import { skipChoreNow } from "../chores/skip";
 
@@ -50,9 +50,8 @@ export async function putOffToTomorrow(id: string): Promise<string | null> {
 
 /**
  * Swap a chore that can't be done today for another one: this one is
- * skipped for today (see putOffToTomorrow), and the occasional chore the
- * planner had soonest on a later day comes to today instead, preferring
- * one that belongs to today's chore days.
+ * skipped for today (see putOffToTomorrow), and the next occasional
+ * chore comes to today instead (see nextChoreForToday).
  */
 export async function swapChore(id: string): Promise<string | null> {
   const household = await requireHousehold();
@@ -62,16 +61,7 @@ export async function swapChore(id: string): Promise<string | null> {
   if (error) return error.message;
   if (!task?.template_id || task.status !== "open") return "Only a chore can be swapped.";
 
-  const { chores, plan } = await choreSchedule(household, today, household.settings.timeZone, false);
-  const byId = new Map(chores.map((c) => [c.id, c]));
-  const todayDays = new Set((plan.days[0]?.choreDays ?? []).map((d) => d.id));
-  const later = plan.days
-    .slice(1)
-    .flatMap((d) => d.items)
-    .filter((item) => item.kind === "generated" && item.id !== task.template_id && !item.pinned)
-    .map((item) => byId.get(item.id))
-    .filter((c): c is NonNullable<typeof c> => c !== undefined && c.active);
-  const pick = later.find((c) => c.chore_day_ids.some((d) => todayDays.has(d))) ?? later[0];
+  const pick = await nextChoreForToday(household, today, [task.template_id]);
   if (!pick) return "There's no other chore to swap in right now.";
 
   try {

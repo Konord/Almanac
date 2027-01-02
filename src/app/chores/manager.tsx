@@ -809,7 +809,7 @@ function OccasionalPanel({
   );
 }
 
-function OccasionalEditor({
+export function OccasionalEditor({
   chore: c,
   info,
   draft,
@@ -821,6 +821,7 @@ function OccasionalEditor({
   weekdayName,
   onRemoved,
   firstDue,
+  startsToday = false,
 }: {
   chore: DraftOccasional;
   info: OccasionalInfo | undefined;
@@ -836,6 +837,11 @@ function OccasionalEditor({
   onRemoved: () => void;
   locale: string;
   timeZone: string;
+  /**
+   * A new chore added from the Daily List's "+" (Connor, 2027-01-02): it
+   * starts today, so no Pause, Remove or first date.
+   */
+  startsToday?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("chore");
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -856,16 +862,22 @@ function OccasionalEditor({
     <div className="flex min-h-0 flex-col gap-[0.7rem] rounded-[var(--radius-card)] bg-rail px-[1.1rem] py-4">
       <div className="flex items-center gap-2.5">
         <EmojiPicker initial={c.icon ?? ""} fallback={CHORE_PICTURE} fieldName="" nameText={c.name} onChange={(e) => set({ icon: e || null })} label={`Picture for ${c.name}`} className="size-[var(--touch-target)]! self-center!" fullScreen />
-        <input value={c.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} aria-label="Chore name" className={`${control} flex-1`} />
+        <input value={c.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} aria-label="Chore name" placeholder="What needs doing?" autoFocus={startsToday} className={`${control} flex-1 placeholder:text-ink-muted`} />
         {/* Pause and Remove sit up here so the tabs below get the whole card. */}
+        {startsToday ? null : (
+        <>
         <button type="button" onClick={() => set({ active: !c.active })} aria-pressed={!c.active} className={`${secondaryActionClass} bg-board! px-4! text-[1.25rem]!`}>
           {c.active ? "Pause" : "Turn on"}
         </button>
         <IconButton label={`Remove ${c.name}`} danger asks onClick={() => setConfirmRemove(true)}>
           <Trash size="1.5rem" aria-hidden />
         </IconButton>
+        </>
+        )}
       </div>
-      {confirmRemove ? (
+      {startsToday ? (
+        <p className="text-base font-semibold text-ink-muted">Starts today: it goes on today&rsquo;s Daily List, then comes back on its repeat.</p>
+      ) : confirmRemove ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[1.25rem] font-bold text-danger">Remove {c.name}?</span>
           <button
