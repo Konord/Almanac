@@ -11,7 +11,7 @@ import { comingWeek, loadReview } from "./data";
 /**
  * The weekly review (tasks rework, step 4): confirm and tweak the coming
  * week. Opens on the coming week; arrows go to other weeks. Nothing
- * scrolls, and one Save in the header keeps everything.
+ * scrolls. Changes are kept as a draft per week until Finalize in the header.
  */
 export default function ReviewPage(props: PageProps<"/review">) {
   return (
@@ -26,14 +26,14 @@ export default function ReviewPage(props: PageProps<"/review">) {
 async function Review({ searchParams }: { searchParams: PageProps<"/review">["searchParams"] }) {
   const household = await requireHousehold();
   const params = await searchParams;
-  const { timeZone, locale, weekStartsOn } = household.settings;
+  const { timeZone, locale, weeklyReview } = household.settings;
   const today = localDateOf(new Date(), timeZone);
   const coming = comingWeek(household, today);
   // A meal to open (from the Today panel or the calendar): its week, with its picker up.
   const mealParam = firstParam(params.meal);
   const meal = mealParam && /^[0-9a-f-]{36}$/i.test(mealParam) ? await findMeal(mealParam) : null;
   const asked = meal?.date ?? firstParam(params.week);
-  const week = asked && isLocalDate(asked) ? weekStartOf(asked, weekStartsOn) : coming;
+  const week = asked && isLocalDate(asked) ? weekStartOf(asked, weeklyReview.weekday) : coming;
   const { data, eventCard } = await loadReview(household, week, today);
   // The + beside a day's Plans opens the calendar's "Add an event" card here (?add=<date>).
   const { pending, templateHref } = readAdding(params, household.settings, eventCard.members, eventCard.templates, "/review");
@@ -46,7 +46,7 @@ async function Review({ searchParams }: { searchParams: PageProps<"/review">["se
   return (
     <>
     <ReviewBoard
-      // A new key after Save starts the screen afresh from what was saved.
+      // A new key after Finalize starts the screen afresh from what was saved.
       key={`${week}:${data.reviewed}:${JSON.stringify(data.initial)}:${JSON.stringify(data.meals)}`}
       data={data}
       range={range}

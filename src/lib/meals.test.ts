@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { amountText, formatAmount, guessAisle, mealSlot, scaleAmount, weekDates, weekStartOf } from "./meals.ts";
+import { amountText, formatAmount, guessAisle, mealSlot, scaleAmount, plannerWeek, weekDates, weekStartOf } from "./meals.ts";
 import { bothTemperatures, durations, helperText, NIGHT_BEFORE_MINUTES, spotHelpers } from "./meal-helpers.ts";
 import { isoMinutes, parseIngredientLine, parseRecipeHtml, parseRecipeText } from "./recipe-import.ts";
 
@@ -130,4 +130,13 @@ test("bothTemperatures shows the household's unit first, then the other", () => 
   assert.equal(bothTemperatures(220, "celsius", "oven"), "220°C / 430°F");
   assert.equal(bothTemperatures(165, "fahrenheit", "doneness"), "165°F / 74°C");
   assert.equal(bothTemperatures(74, "celsius", "doneness"), "74°C / 165°F");
+});
+
+test("the Planner's week starts on the planning day", () => {
+  // Saturday 2027-01-02 is a planning day: that week, Saturday's dinner and all.
+  assert.equal(weekStartOf("2027-01-05", 6), "2027-01-02");
+  assert.equal(plannerWeek("2027-01-02", 6), "2027-01-02");
+  // Any other day: the next Saturday's week.
+  assert.equal(plannerWeek("2027-01-03", 6), "2027-01-09");
+  assert.equal(plannerWeek("2027-01-08", 6), "2027-01-09");
 });

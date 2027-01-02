@@ -785,14 +785,14 @@ isOneToOne: false
                   ]
                 },"items": {
                   Row: {
-                    "aisle": string,"created_at": string,"household_id": string,"icon": string | null,"id": string,"name": string,"updated_at": string
+                    "aisle": string,"created_at": string,"household_id": string,"icon": string | null,"id": string,"is_staple": boolean,"name": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "aisle"?: string,"created_at"?: string,"household_id": string,"icon"?: string | null,"id"?: string,"name": string,"updated_at"?: string
+                    "aisle"?: string,"created_at"?: string,"household_id": string,"icon"?: string | null,"id"?: string,"is_staple"?: boolean,"name": string,"updated_at"?: string
                   }
                   Update: {
-                    "aisle"?: string,"created_at"?: string,"household_id"?: string,"icon"?: string | null,"id"?: string,"name"?: string,"updated_at"?: string
+                    "aisle"?: string,"created_at"?: string,"household_id"?: string,"icon"?: string | null,"id"?: string,"is_staple"?: boolean,"name"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1215,6 +1215,26 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "menu_meals_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"planner_drafts": {
+                  Row: {
+                    "draft": Json,"household_id": string,"updated_at": string,"week_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "draft": Json,"household_id": string,"updated_at"?: string,"week_start": string
+                  }
+                  Update: {
+                    "draft"?: Json,"household_id"?: string,"updated_at"?: string,"week_start"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "planner_drafts_household_id_fkey"
       columns: ["household_id"]
 isOneToOne: false
       referencedRelation: "households"

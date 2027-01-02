@@ -10,9 +10,10 @@ import { localDateOf, zonedToUtc, type LocalDate } from "@/lib/time";
 
 /*
  * Putting a week's menu on the grocery list (Connor, 2026-11-10; review
- * step Nov 15 2026). Saving the Planner first shows "Review what to buy":
+ * step Nov 15 2026). Finalizing the Planner first shows what to buy:
  * the lines the week's meals would put on the list (previewMenuLines).
- * Anything you already have is tapped off there; then putMenuOnList saves
+ * staples (salt, oil) start off, anything else you already have is tapped
+ * off there (Connor, 2027-01-02); then putMenuOnList saves
  * the rest, and keeps the skipped ones as hidden lines so saving the week
  * again doesn't bring them back.
  *
@@ -100,6 +101,8 @@ export type PreviewLine = {
   need: string;
   /** The dishes it's for. More than one: it's a combined line. */
   meals: string[];
+  /** Always in the house (salt, oil): left off unless you add it for this week. */
+  staple: boolean;
 };
 
 /** What saving the week (with this draft) would put on the grocery list, by aisle. */
@@ -108,7 +111,7 @@ export async function previewMenuLines(household: Household, week: LocalDate, dr
   const lines = planGroceryLines(planned, ingredients, done, household.settings.measures);
   if (lines.length === 0) return [];
   const supabase = await createClient();
-  const { data, error } = await supabase.from("items").select("id, name, icon, aisle").in("id", lines.map((l) => l.item_id));
+  const { data, error } = await supabase.from("items").select("id, name, icon, aisle, is_staple").in("id", lines.map((l) => l.item_id));
   if (error) throw error;
   const item = new Map((data ?? []).map((i) => [i.id, i]));
   const aisleOrder = (a: string) => {
@@ -128,6 +131,7 @@ export async function previewMenuLines(household: Household, week: LocalDate, dr
           aisle: it.aisle,
           need: need.replace(/ needed for meals$/, ""),
           meals: l.meals,
+          staple: it.is_staple,
         },
       ];
     })

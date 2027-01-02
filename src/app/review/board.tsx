@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CaretLeft, CaretRight, Suitcase } from "@phosphor-icons/react";
 import { Emoji, ScreenHeader, segItemClass, segTrackClass } from "@/components/ui";
-import { LeaveDialog, SaveButton, useUnsavedChanges } from "@/components/unsaved-changes";
+import { SaveButton } from "@/components/unsaved-changes";
 import { eventEmoji } from "@/lib/emoji";
 import { mainDish } from "@/lib/menu";
 import { addDays } from "@/lib/time";
@@ -28,7 +28,8 @@ import {
   type KindGroup,
   type ReviewDraft,
 } from "@/lib/weekly-review";
-import { previewGroceries, saveReview } from "./actions";
+import { keepDraft, previewGroceries, saveReview } from "./actions";
+import { useKeptDraft } from "./keep-draft";
 import { BuySheet } from "./buy-sheet";
 import type { PreviewLine } from "../groceries/build";
 import { soft, strong } from "@/lib/colours";
@@ -44,8 +45,13 @@ import { Face, SectionTitle, type Person } from "./parts";
  * calendar without times: seven days side by side, each one a column of
  * Day (kinds of day), Meals, Chores and Plans, each with its own + (Connor's
  * sketch, 2026-11-12). Tapping a meal tile opens the meal picker; + beside
- * Plans opens the calendar's "Add an event" card on that day. One Save in
- * the header keeps it all; the grocery list beside it is live.
+ * Plans opens the calendar's "Add an event" card on that day.
+ *
+ * Each week's changes are kept as a draft as you go, so flipping between
+ * weeks never asks to save (Connor, 2027-01-02). Finalize in the header
+ * puts the plan on the menu and the calendar, after showing what to buy:
+ * staples start off, tap anything else you have. The grocery list beside
+ * it is live.
  */
 export function ReviewBoard({
   data,
@@ -63,7 +69,8 @@ export function ReviewBoard({
   eventError?: string | null;
 }) {
   const router = useRouter();
-  const [draft, setDraft] = useState<ReviewDraft>(data.initial);
+
+  const [draft, setDraft] = useState<ReviewDraft>(data.draft ?? data.initial);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [mealAt, setMealAt] = useState<{ mealId: string | null; date: string; mealTimeId: string } | null>(
     openMeal && data.meals.some((m) => m.id === openMeal.id) ? { mealId: openMeal.id, date: openMeal.date, mealTimeId: openMeal.mealTimeId } : null,
@@ -74,9 +81,9 @@ export function ReviewBoard({
   const [view, setView] = useState<"week" | "chores">("week");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(eventError);
-  const [goTo, setGoTo] = useState<string | null>(null);
+  /** There's a draft: changes not finalized yet. */
   const dirty = JSON.stringify(draft) !== JSON.stringify(data.initial);
-  const guard = useUnsavedChanges(dirty, () => setDraft(data.initial));
+  const kept = useKeptDraft(data.week, draft, data.initial);
 
   const members: Person[] = data.members;
   const person = new Map(members.map((m) => [m.id, m]));
@@ -112,45 +119,41 @@ export function ReviewBoard({
   });
 
   /**
-   * Save first shows "Review what to buy" when the week's meals would put
-   * anything on the grocery list (Connor, Nov 15 2026); its "Put the rest
-   * on the grocery list" saves. A week with nothing to buy saves straight away.
+   * Finalize first shows what to buy when the week's meals need anything
+   * (Connor, Nov 15 2026; staples left off, 2027-01-02); its buttons
+   * finalize. A week with nothing to buy finalizes straight away.
    */
-  const [buy, setBuy] = useState<{ lines: PreviewLine[]; then: string | null } | null>(null);
+  const [buy, setBuy] = useState<PreviewLine[] | null>(null);
   const [checking, setChecking] = useState(false);
-  const startSave = async (then?: string | null) => {
+  const startFinalize = async () => {
     setChecking(true);
     setError(null);
     const result = await previewGroceries(data.week, draft);
     setChecking(false);
-    if (!result.ok) {
-      setError(result.error);
-      guard.stay();
-      setGoTo(null);
-      return;
-    }
-    if (result.lines.length === 0) return save(then);
-    setBuy({ lines: result.lines, then: then ?? null });
+    if (!result.ok) return setError(result.error);
+    if (result.lines.length === 0) return finalize();
+    setBuy(result.lines);
   };
-  const save = async (then?: string | null, skipped: string[] = []) => {
+  const finalize = async (skipped: string[] = []) => {
     setSaving(true);
+    // Finalizing clears the draft, so nothing waiting should keep it.
+    kept.finalized(draft);
     const result = await saveReview(data.week, draft, skipped);
     setSaving(false);
     if (!result.ok) {
       setError(result.error);
-      // On the review sheet the problem shows there; leaving waits.
-      if (!buy) {
-        guard.stay();
-        setGoTo(null);
-      }
+      // Still a draft: keep it as it is now.
+      if (dirty) void keepDraft(data.week, draft);
       return;
     }
     setBuy(null);
-    guard.saved(then ?? goTo);
-    setGoTo(null);
+    router.refresh();
   };
-  /** Another week: ask first when there are changes (the menu's links ask by themselves). */
-  const go = (href: string) => (dirty ? setGoTo(href) : router.push(href));
+  /** Another week: what's being planned is kept first, so there's nothing to save. */
+  const go = async (href: string) => {
+    await kept.flush();
+    router.push(href);
+  };
 
   // --- How things look ------------------------------------------------------
 
@@ -349,11 +352,15 @@ export function ReviewBoard({
         action={
           <SaveButton
             dirty={dirty}
-            // A week not yet saved (so its menu isn't on the grocery list) can be saved as it is.
+            // A week not yet finalized (so its menu isn't on the grocery list) can be finalized as it is.
             ready={!data.reviewed}
             saving={saving || checking}
-            error={buy ? null : error}
-            onSave={() => startSave()}
+            error={buy ? null : error ?? (kept.state === "failed" ? "The draft couldn't be kept. Check the connection." : null)}
+            label="Finalize"
+            savingLabel={checking ? "Checking…" : "Finalizing…"}
+            savedLabel="Finalized"
+            note={dirty ? <span className="px-1 text-[1.15rem] font-bold whitespace-nowrap text-ink-muted" role="status">{kept.state === "keeping" ? "Keeping…" : "Draft kept"}</span> : null}
+            onSave={() => startFinalize()}
             onUndo={() => {
               setDraft(data.initial);
               setError(null);
@@ -516,39 +523,15 @@ export function ReviewBoard({
         : null}
       {picker ? <PickerBox picker={picker} onClose={() => setPicker(null)} /> : null}
 
-      {guard.leaving || goTo ? (
-        <LeaveDialog
-          what="this week"
-          saving={saving}
-          onSave={() => startSave(guard.leaving ?? goTo)}
-          onStay={() => {
-            guard.stay();
-            setGoTo(null);
-          }}
-          onLeave={() => {
-            if (goTo) {
-              const to = goTo;
-              setGoTo(null);
-              setDraft(data.initial);
-              router.push(to);
-            } else guard.leaveWithoutSaving();
-          }}
-        />
-      ) : null}
       {buy ? (
         <BuySheet
-          lines={buy.lines}
+          lines={buy}
           saving={saving}
           error={error}
-          onConfirm={(skipped) => save(buy.then, skipped)}
+          onConfirm={(skipped) => finalize(skipped)}
           onClose={() => {
             setBuy(null);
             setError(null);
-            // "Not now" while leaving: stay on the week.
-            if (buy.then !== null || goTo) {
-              guard.stay();
-              setGoTo(null);
-            }
           }}
         />
       ) : null}

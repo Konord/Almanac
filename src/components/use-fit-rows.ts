@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 /*
  * How many rows of a list fit in the room it has (Connor, 2026-11-11:
@@ -13,9 +13,21 @@ export function useFitRows<T extends HTMLElement>(fallback: number): [(el: T | n
   const [el, setEl] = useState<T | null>(null);
   const [count, setCount] = useState(fallback);
   const ref = useCallback((node: T | null) => setEl(node), []);
+  const countRef = useRef(count);
+  useLayoutEffect(() => {
+    countRef.current = count;
+  }, [count]);
 
   useLayoutEffect(() => {
     if (!el) return;
+    /*
+     * A count that overflowed is never tried again until the list changes
+     * size. Without this, a list whose rows differ in height (a two-line
+     * name, a short "+ N more" row) could flip between two counts forever
+     * and freeze the screen (the Planner's Plans, 2027-01-02).
+     */
+    let tooMany = Infinity;
+    let room0 = -1;
     const measure = () => {
       // The shortest row is the usual one (an open row can take the room of two).
       const heights = [...el.children].map((c) => c.getBoundingClientRect().height).filter((h) => h > 0);
@@ -24,6 +36,10 @@ export function useFitRows<T extends HTMLElement>(fallback: number): [(el: T | n
       const style = getComputedStyle(el);
       const gap = parseFloat(style.rowGap) || 0;
       const room = el.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+      if (Math.abs(room - room0) > 0.5) {
+        room0 = room;
+        tooMany = Infinity;
+      }
       // Rows can be taller than the shortest one (a name on two lines, UI
       // audit H6): count the rows showing that fit whole, then add as many
       // usual rows as the room left over takes.
@@ -35,8 +51,10 @@ export function useFitRows<T extends HTMLElement>(fallback: number): [(el: T | n
         used = next;
         fitted += 1;
       }
-      const extra = fitted < heights.length ? 0 : Math.floor((room - used) / (row + gap));
-      setCount(Math.max(1, fitted + Math.max(0, extra)));
+      const overflowing = fitted < heights.length;
+      if (overflowing) tooMany = Math.min(tooMany, countRef.current);
+      const extra = overflowing ? 0 : Math.floor((room - used) / (row + gap));
+      setCount(Math.max(1, Math.min(fitted + Math.max(0, extra), tooMany - 1)));
     };
     measure();
     const watcher = new ResizeObserver(measure);

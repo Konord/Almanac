@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Json } from "@/lib/database.types";
 import { dayFor } from "@/lib/day-types";
 import { requireHousehold } from "@/lib/household";
 import { weekDates } from "@/lib/meals";
@@ -30,11 +31,43 @@ export async function previewGroceries(week: string, draft: ReviewDraft): Promis
   }
 }
 
+/** A draft that looks like the Planner's (the screen made it; this keeps junk out). */
+function isDraft(value: unknown): value is ReviewDraft {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const d = value as Record<string, unknown>;
+  const isMap = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+  return isMap(d.choreDays) && isMap(d.dayTypes) && isMap(d.meals) && Array.isArray(d.dismissed) && (d.choreDelays === undefined || isMap(d.choreDelays));
+}
+
+/**
+ * Keeps the Planner's draft for a week (Connor, 2027-01-02: no saving
+ * every time you flip between weeks). Nothing else changes until Finalize.
+ */
+export async function keepDraft(week: string, draft: ReviewDraft): Promise<{ ok: boolean }> {
+  const household = await requireHousehold();
+  if (!isLocalDate(week) || !isDraft(draft)) return { ok: false };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("planner_drafts")
+    .upsert({ household_id: household.id, week_start: week, draft: draft as unknown as Json }, { onConflict: "household_id,week_start" });
+  return { ok: !error };
+}
+
+/** Throws away a week's draft (Undo, or it's back to what's saved). */
+export async function dropDraft(week: string): Promise<{ ok: boolean }> {
+  await requireHousehold();
+  if (!isLocalDate(week)) return { ok: false };
+  const supabase = await createClient();
+  const { error } = await supabase.from("planner_drafts").delete().eq("week_start", week);
+  return { ok: !error };
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Confirm week: saves every change on the review in one go and marks the
- * week as reviewed (so the reminder stops). Days already over are left as
+ * Finalize: puts the week's draft on the menu (and the calendar) in one
+ * go, marks the week as reviewed (so the reminder stops) and clears the
+ * draft. Days already over are left as
  * they were.
  *
  *   - Chore days: the week's moves are replaced by the ones the draft needs.
@@ -124,7 +157,9 @@ export async function saveReview(week: string, draft: ReviewDraft, skipped: stri
     (await supabase.from("weekly_reviews").upsert({ household_id: household.id, week_start: week, reviewed_at: new Date().toISOString(), dismissed: draft.dismissed.slice(0, 100) }, { onConflict: "household_id,week_start" })).error,
   );
   if (done) return done;
-  // Saving the menu puts its ingredients on the grocery list, less what was marked "already have".
+  // The draft is on the menu now.
+  await supabase.from("planner_drafts").delete().eq("week_start", week);
+  // Finalizing puts the menu's puts its ingredients on the grocery list, less what was marked "already have".
   try {
     await putMenuOnList(household, week, (Array.isArray(skipped) ? skipped : []).filter((id) => typeof id === "string" && UUID.test(id)).slice(0, 500));
   } catch (e) {

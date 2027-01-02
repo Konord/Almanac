@@ -307,10 +307,9 @@ export const DEFAULT_REVIEW_TIME: ReviewTime = { weekday: 6, time: "09:00" };
  * `weekday` and `time` are the household's local weekday and time now.
  */
 export function reviewDue(input: { review: ReviewTime; today: LocalDate; nowTime: string; nextWeek: LocalDate; reviewed: boolean }): boolean {
-  if (input.reviewed || input.today >= input.nextWeek) return false;
-  // Days from the review day to the start of the next week, counting back from it.
-  const daysBefore = (dayOfWeek(input.nextWeek) - input.review.weekday + 7) % 7 || 7;
+  // Days from the review day to the start of the week; 0 when the week starts on the review day (the Planner's way).
+  const daysBefore = (dayOfWeek(input.nextWeek) - input.review.weekday + 7) % 7;
+  if (input.reviewed || input.today > input.nextWeek || (input.today === input.nextWeek && daysBefore > 0)) return false;
   const dueOn = addDays(input.nextWeek, -daysBefore);
   return input.today > dueOn || (input.today === dueOn && input.nowTime >= input.review.time);
 }
-

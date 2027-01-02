@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { choreDaysOn, type ChoreDay } from "@/lib/chore-days";
 import { dayFor } from "@/lib/day-types";
 import type { Household } from "@/lib/household";
-import { EATING_MINUTES, weekDates, weekStartOf } from "@/lib/meals";
+import { EATING_MINUTES, plannerWeek, weekDates } from "@/lib/meals";
 import { addDays, localTimeOf, zonedToUtc, type LocalDate } from "@/lib/time";
 import { pairCounts, type PairCounts } from "@/lib/menu";
 import { reviewDue, type DraftMeal, type ReviewDay, type ReviewDraft } from "@/lib/weekly-review";
@@ -57,12 +57,14 @@ export type ReviewData = {
   /** Regular and occasional chores by id: name, picture and which. */
   choreNames: Record<string, { name: string; icon: string | null; kind: "preset" | "generated" }>;
   initial: ReviewDraft;
+  /** What was being planned for the week and not finalized yet, if anything. */
+  draft: ReviewDraft | null;
   reviewed: boolean;
 };
 
-/** The week the review looks at first: the next one. */
+/** The week the Planner looks at first: the one starting today on a planning day, else the next one. */
 export function comingWeek(household: Household, today: LocalDate): LocalDate {
-  return addDays(weekStartOf(today, household.settings.weekStartsOn), 7);
+  return plannerWeek(today, household.settings.weeklyReview.weekday);
 }
 
 /** The review of a week, if it has been confirmed. */
@@ -71,6 +73,15 @@ async function loadWeekReview(week: LocalDate): Promise<{ dismissed: string[] } 
   const { data, error } = await supabase.from("weekly_reviews").select("dismissed").eq("week_start", week).maybeSingle();
   if (error) throw error;
   return data;
+}
+
+/** The Planner's draft for a week, if one is kept. */
+async function loadDraft(week: LocalDate): Promise<ReviewDraft | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("planner_drafts").select("draft").eq("week_start", week).maybeSingle();
+  if (error) throw error;
+  const d = data?.draft;
+  return d && typeof d === "object" && !Array.isArray(d) ? (d as unknown as ReviewDraft) : null;
 }
 
 /** The dishes on each meal planned in the year before this date, for "often picked with". */
@@ -110,7 +121,7 @@ export async function loadReview(household: Household, week: LocalDate, today: L
   // Preset meals ("Tuesday is Tacos") fill the week the first time it's looked at, as on the planner.
   await ensurePresets(household.id, week, today);
   const { rangeStart, rangeEnd } = rangeOf(dates, timeZone);
-  const [calendar, routines, choreDays, moves, basics, meals, schedule, review, plates] = await Promise.all([
+  const [calendar, routines, choreDays, moves, basics, meals, schedule, review, plates, draft] = await Promise.all([
     loadCalendar(rangeStart, rangeEnd),
     loadRoutines(week),
     loadChoreDays(),
@@ -120,6 +131,7 @@ export async function loadReview(household: Household, week: LocalDate, today: L
     choreSchedule(household, today, timeZone, false),
     loadWeekReview(week),
     loadPlates(addDays(week, 7)),
+    loadDraft(week),
   ]);
   const plannerTimes = basics.mealTimes;
   const memberIds = routines.members.map((m) => m.id);
@@ -214,6 +226,7 @@ export async function loadReview(household: Household, week: LocalDate, today: L
     chorePlan: schedule.input,
     choreNames: Object.fromEntries(schedule.chores.filter((c) => c.active).map((c) => [c.id, { name: c.name, icon: c.icon, kind: c.kind }])),
     initial,
+    draft,
     reviewed: review !== null,
   };
   return { data, eventCard: { members: calendar.members, templates: calendar.templates, dayKinds: calendar.dayKinds } };

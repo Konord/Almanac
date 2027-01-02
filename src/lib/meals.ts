@@ -16,10 +16,21 @@ export function weekdayOf(date: LocalDate): number {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
-/** The first day of the week holding a date (Sunday or Monday first). */
-export function weekStartOf(date: LocalDate, weekStartsOn: 0 | 1): LocalDate {
+/** The first day of the week holding a date (0 = Sunday first … 6 = Saturday first). */
+export function weekStartOf(date: LocalDate, weekStartsOn: number): LocalDate {
   const back = (weekdayOf(date) - weekStartsOn + 7) % 7;
   return addDays(date, -back);
+}
+
+/**
+ * The Planner's week starts on the day you plan (Connor, 2027-01-02: "I plan
+ * on Saturday morning and that includes Saturday's dinner"), which is the
+ * "Planner on" day in Settings › Calendar. The week it opens on is the one
+ * starting today, on a planning day, or else the next one.
+ */
+export function plannerWeek(today: LocalDate, planningDay: number): LocalDate {
+  const start = weekStartOf(today, planningDay);
+  return start === today ? today : addDays(start, 7);
 }
 
 /** The seven dates of the week starting on a date. */
