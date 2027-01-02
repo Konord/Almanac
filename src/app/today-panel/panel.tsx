@@ -25,6 +25,7 @@ import { PanelPages } from "@/components/panel-pages";
 import { boxedHref, panelBoxes } from "@/lib/panel-boxes";
 import { markChoreDone, toggleTodo } from "../chores/actions";
 import { AddRow } from "./add-row";
+import { AddChoreButton } from "./add-chore";
 import { choreSchedule } from "../chores/plan";
 import { shortClockTime } from "@/lib/time-text";
 import { HabitsBox } from "./habits-box";
@@ -333,7 +334,8 @@ export async function TodayPanel({
   const bucket = showing === "bucket" ? await bucketRows(household, today, todos, choresList?.id ?? null) : null;
   // Where the add box puts things: the list showing (not the grocery list,
   // which has its own). The Daily List has no add box (Connor, 2026-11-16):
-  // things are added on To-do, Chores or another list.
+  // things are added on To-do, Chores or another list. Its "+" adds a
+  // chore for today instead (Connor, 2027-01-02).
   const addListId = list && !list.is_groceries ? list.id : null;
   // The heading opens the box's own screen. The Daily List and the lists
   // open the Lists screen with that list picked (the Daily List: the list
@@ -569,6 +571,8 @@ export async function TodayPanel({
                 rows={sideRows}
                 fallback={7}
                 className="mt-1"
+                // "+" adds a chore to today (Connor, 2027-01-02). Not on a day ahead.
+                aside={showing === "today" && !ahead ? <AddChoreButton today={today} locale={locale} timeZone={timeZone} /> : undefined}
                 empty={showing === "today" ? await AllDone(today, ahead) : undefined}
               />
             ) : (
