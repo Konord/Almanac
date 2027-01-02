@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "@phosphor-icons/react";
 import { headerActionWidth, primaryActionClass, secondaryActionClass } from "./ui";
@@ -88,14 +88,24 @@ export function SaveButton({
   onSave,
   onUndo,
   ready = false,
+  label = "Save",
+  savingLabel = "Saving…",
+  savedLabel = "Saved",
+  note = null,
 }: {
   dirty: boolean;
   saving: boolean;
   error: string | null;
   onSave: () => void;
   onUndo: () => void;
-  /** Offer Save even with no changes (the Planner's week not yet sent to the grocery list). */
+  /** Offer Save even with no changes (the Planner's week not yet finalized). */
   ready?: boolean;
+  /** The Planner says Finalize, Finalizing… and Finalized. */
+  label?: string;
+  savingLabel?: string;
+  savedLabel?: string;
+  /** A quiet word before the buttons ("Draft kept"). */
+  note?: ReactNode;
 }) {
   return (
     // One width whatever it shows (Undo + Save, Saving…, or Saved), so the header never shifts after a save (Connor, 2026-11-16).
@@ -104,7 +114,9 @@ export function SaveButton({
         <span className="line-clamp-2 max-w-[28rem] text-right text-[1.15rem] leading-tight font-bold text-danger" role="alert" title={error}>
           {error}
         </span>
-      ) : null}
+      ) : (
+        note
+      )}
       {dirty || ready ? (
         <>
           {dirty ? (
@@ -115,13 +127,13 @@ export function SaveButton({
           {/* The page's one Save: the black main action, with a dot while there are changes. */}
           <button type="button" onClick={onSave} disabled={saving} className={`${primaryActionClass} ${headerActionWidth} disabled:opacity-70`}>
             {dirty ? <span aria-hidden className="size-2.5 rounded-full bg-primary-ink" /> : null}
-            {saving ? "Saving…" : "Save"}
+            {saving ? savingLabel : label}
           </button>
         </>
       ) : (
         <span className="flex min-h-[var(--touch-target)] items-center gap-1.5 px-2 text-lg font-bold text-success" role="status">
           <Check size="1.25rem" weight="bold" aria-hidden />
-          Saved
+          {savedLabel}
         </span>
       )}
     </div>

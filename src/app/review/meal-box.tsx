@@ -21,7 +21,7 @@ import { Box, CloseButton, Face, Pager, type Person } from "./parts";
  *      sides, a few, or another main. Sides picked with that main before
  *      come first. Each dish has ×1/×2/×3, Swap and ✕; who's eating.
  *
- * Everything goes into the Planner's draft and waits for Save, except a
+ * Everything goes into the Planner's draft and waits for Finalize, except a
  * quick new dish, which changes the dish list itself.
  */
 

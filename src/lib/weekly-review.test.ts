@@ -143,3 +143,11 @@ test("the reminder shows from Saturday morning until the week is confirmed", () 
   assert.equal(reviewDue({ ...base, today: "2026-11-14", nowTime: "18:00", reviewed: true }), false);
   assert.equal(reviewDue({ ...base, today: SUN, nowTime: "10:00" }), false); // the week has begun
 });
+
+test("a week that starts on the review day is due that morning", () => {
+  const base = { review: { weekday: 6, time: "09:00" }, nextWeek: "2026-11-14", reviewed: false };
+  assert.equal(reviewDue({ ...base, today: "2026-11-13", nowTime: "20:00" }), false);
+  assert.equal(reviewDue({ ...base, today: "2026-11-14", nowTime: "08:59" }), false);
+  assert.equal(reviewDue({ ...base, today: "2026-11-14", nowTime: "09:00" }), true);
+  assert.equal(reviewDue({ ...base, today: "2026-11-14", nowTime: "09:00", reviewed: true }), false);
+});

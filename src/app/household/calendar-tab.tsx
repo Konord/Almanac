@@ -33,8 +33,9 @@ export function CalendarTab({ draft, set, boxes }: { draft: SettingsDraft; set: 
             </Field>
           </div>
           <div className="mt-[0.6rem] grid grid-cols-[minmax(0,1fr)_10rem] gap-x-4">
-            <Field label="Planner on">
-              <Toggle label="Planner on" value={String(draft.reviewWeekday)} onChange={(v) => set({ reviewWeekday: Number(v) })} options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))} />
+            {/* The Planner's week starts on this day too (Connor, 2027-01-02: Saturday's planning includes Saturday's dinner). */}
+            <Field label="Plan on (the Planner's week starts that day)">
+              <Toggle label="Plan on" value={String(draft.reviewWeekday)} onChange={(v) => set({ reviewWeekday: Number(v) })} options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))} />
             </Field>
             <Field label="At">
               <TimeField value={draft.reviewTime} onChange={(t) => set({ reviewTime: t })} step={5} aria-label="Planner time" className={timePickClass} />
